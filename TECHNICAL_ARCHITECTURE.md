@@ -28,16 +28,21 @@ Rule: lower layers never reference higher ones or autoloads. This keeps the phys
 possession, kick and AI layers unit-testable headless and reusable for 11v11.
 
 ## 3. Simulation loop (120 Hz, `SimContext.tick`)
-1. Controllers write intents (`move_intent`, `sprint_intent`, `look_target`, kick requests).
-2. `FootballPlayer.integrate` — actions (kick contact, tackle resolution, dive), locomotion,
-   stamina, facing.
-3. Player separation (strength-weighted).
-4. `PossessionSystem.update` — loose-ball claims, first touch, dribble touches, interceptions.
-5. Player body capsules → `BallWorld.dynamic_segments`.
-6. `Ball.simulate` — 3 sub-steps of `BallPhysics.step` (360 Hz) with world collisions.
-7. Post-update: procedural animation.
-Drill/rules logic then runs (goal, out of play, attempt resolution). Rendering interpolates
-(Godot physics interpolation); the camera uses `get_global_transform_interpolated()`.
+1. `TeamBrain.update` per side (10 Hz decisions: chaser, presser, cover, marks, offside line,
+   formation block positions).
+2. Controllers write intents (`move_intent`, `sprint_intent`, `walk_intent`, `look_target`, kick
+   requests, slide/tackle).
+3. `FootballPlayer.integrate` — actions (kick wind-up/contact with planted-foot positioning,
+   header jump, slide, tackle resolution, dive), locomotion, stamina/fatigue, facing, arena clamp.
+4. Player separation (strength-weighted).
+5. `PossessionSystem.update` (only while `MatchRules.possession_active()`) — loose-ball claims,
+   ground and chest/thigh first touch, dribble touches, interceptions.
+6. Player body capsules → `BallWorld.dynamic_segments` (sliding/heading players excluded).
+7. `Ball.simulate` — 3 sub-steps of `BallPhysics.step` (360 Hz) with world collisions; body
+   deflections become `possession.last_touch` and emit `body_deflection`.
+8. `MatchRules.update` — clock, goal / out-of-play detection, restart state machine.
+9. Procedural animation.
+An intercept-time cache (per player per tick) keeps 22-player AI at ~0.6 ms per tick.
 
 Determinism: all randomness goes through `SimContext.rng` (seeded). Same seed + inputs ⇒ same
 result (unit-tested for the ball). This is the base for replays and future networking.
@@ -64,38 +69,52 @@ result (unit-tested for the ball). This is the base for replays and future netwo
   `%APPDATA%\Godot\app_userdata\FOOTBALL 27\settings.cfg`), emits `changed`.
 - Input map is created in code (`GameSettings.setup_input_map`) — keyboard + gamepad.
 
-## 6. Extending to 11v11 (Phase 3 plan)
-- `MatchSession` (new) mirrors `TrainingSession`: spawns 2×11 from `TeamData`, each outfield
-  player gets a `TeamAI` controller that blends `Formation.world_position()` with role behaviours
-  (existing Support/Defender logic) under a per-team `TeamBrain` (phase: attack/defend/transition).
-- `MatchRules` (new): restarts, offside, fouls, clock — consumes `SimEvents`.
-- Human control: `HumanController` attached to the switched player (switch logic already exists).
-- Performance budget: 22 players × controller + prediction cache (shared) fits easily; the
-  heaviest per-frame cost is `intercept_for` — cache per player per 0.1 s when scaling.
+## 6. Match engine (`scripts/match/`)
+- `MatchFactory.build` creates 2 × N players from `ClubLibrary`/`TeamData` + `Formation`, with
+  `OutfieldAI` / `KeeperAI` controllers and one `TeamBrain` per side.
+- `MatchRules` phases: `PLAYING → STOPPED (0.9 s) → SETUP (2 s) → WAIT_RESTART → PLAYING`, plus
+  `GOAL`, `HALF_TIME`, `FULL_TIME`. `award(restart, team, spot)` places the ball, chooses the taker
+  (keeper for goal kicks, best finisher for penalties), assigns set-piece targets (wall, corner zones)
+  and `legalize()` enforces distances (9.15 m, own half at kick-off, outside the box at goal kicks
+  and penalties). When the restart is ready, fixed-shape set pieces are snapped into place and a
+  `restart_ready(cut)` signal lets the HUD hide it with a cut.
+- Offside: snapshot of offside-position players whenever a team-mate plays the ball; penalised when
+  one of them plays/deflects it; cleared when an opponent plays it; restarts exempt per the laws.
+- Fouls arrive as `SimEvents.foul(offender, victim, severity)` from tackles and slides; rules decide
+  advantage, card (severity, DOGSO), free kick or penalty, and sending-off.
+- `MatchSession` (scene) wires rules, HUD, camera, audio and human control (`HumanController` with an
+  `OutfieldAI` fallback during dead balls unless the human is the taker).
+- Key bindings: `GameSettings.ACTIONS` + `bindings` dictionary → `rebuild_input_map()`; pad inputs
+  encoded as 0–99 buttons, 100 + axis·2 (+1 positive) for stick halves/triggers.
 
 ## 7. Testing infrastructure
 - `tests/run_tests.gd` (SceneTree script) + `TestBase`; tests must end with `done()` so runtime
   errors cannot masquerade as passes. `tools/run_tests.ps1` additionally fails on any
   `SCRIPT ERROR` in the log.
-- `DebugCapture` autoload: `--scene/--drill/--bot/--capture/--quit-frames/--log-events` for
+- `tests/diag_match.gd`: headless AI-vs-AI match with pass outcomes, possession by zone, stats.
+- `DebugCapture` autoload: `--scene=menu|training|match --drill --bot --capture --quit-frames
+  --log-events --format=11v11|5v5 --half-seconds --force-restart=corner|freekick|penalty|throwin
+  --menu-panel=match|bindings|controls|settings` for
   headless soak tests (gameplay event log) and rendered screenshots.
 - `tools/run_godot.ps1` enforces timeouts.
 
 ## 8. Directory map
 ```
 project.godot  icon.svg  *.md
-scenes/            main_menu.tscn, training.tscn
+scenes/            main_menu.tscn, training.tscn, match.tscn
 scripts/core       field_dims.gd
 scripts/ball       ball.gd, ball_state.gd, ball_physics.gd, ball_world.gd
 scripts/player     football_player.gd, player_model.gd, player_attributes.gd
 scripts/gameplay   sim_context.gd, sim_events.gd, possession_system.gd,
                    kick_request.gd, kick_planner.gd, kick_solver.gd
 scripts/ai         player_controller.gd, human_controller.gd, support_ai.gd,
-                   defender_ai.gd, keeper_ai.gd, attacker_bot.gd
-scripts/team       formation.gd, team_data.gd
+                   defender_ai.gd, keeper_ai.gd, attacker_bot.gd, team_brain.gd, outfield_ai.gd
+scripts/match      match_rules.gd, match_factory.gd, match_session.gd
+scripts/team       formation.gd, team_data.gd, club_library.gd
 scripts/world      stadium_builder.gd
 scripts/camera     camera_rig.gd
-scripts/ui         ui_theme.gd, hud.gd, minimap.gd, main_menu.gd, pause_menu.gd, settings_panel.gd
+scripts/ui         ui_theme.gd, hud.gd, minimap.gd, main_menu.gd, pause_menu.gd, settings_panel.gd,
+                   match_setup_panel.gd, key_bindings_panel.gd
 scripts/training   training_session.gd
 scripts/autoload   game_settings.gd, scene_router.gd, audio_bank.gd, debug_capture.gd
 shaders/           pitch, ball, net, crowd, led_board

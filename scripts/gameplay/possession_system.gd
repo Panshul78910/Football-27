@@ -8,6 +8,9 @@ const CONTROL_RADIUS := 0.8
 const CONTROL_HEIGHT := 0.95
 const LOSE_RADIUS := 2.2
 const STEAL_MARGIN := 0.35
+## Chest / thigh control of a dropping ball.
+const AERIAL_CONTROL_HEIGHT := 1.6
+const AERIAL_CONTROL_RADIUS := 0.7
 
 var ctx: SimContext
 var holder: FootballPlayer = null
@@ -45,10 +48,15 @@ func update(dt: float) -> void:
 		var d := _dist_to_ball(p)
 		if p.role == FootballPlayer.Role.GOALKEEPER and p.can_use_hands(bp):
 			continue  # keeper hands handled by KeeperAI (catch / parry)
-		if d > CONTROL_RADIUS or bp.y > CONTROL_HEIGHT + BallPhysics.RADIUS:
+		var aerial := bp.y > CONTROL_HEIGHT + BallPhysics.RADIUS
+		if aerial:
+			if p.is_busy() or bp.y > AERIAL_CONTROL_HEIGHT or d > AERIAL_CONTROL_RADIUS:
+				continue
+		elif d > CONTROL_RADIUS:
 			continue
 		var rel := (ball.state.velocity - p.velocity).length()
-		if rel > p.attributes.max_trap_speed():
+		var trap_limit := p.attributes.max_trap_speed() * (0.6 if aerial else 1.0)
+		if rel > trap_limit:
 			continue  # too hot to control: body collider deflects it instead
 		if holder != null:
 			# Interception of a loose dribble: must be clearly closer.
@@ -98,6 +106,9 @@ func _first_touch(p: FootballPlayer) -> void:
 	var skill := PlayerAttributes.n(p.attributes.ball_control)
 	var difficulty := clampf(rel.length() / p.attributes.max_trap_speed(), 0.0, 1.0)
 	var err := (1.0 - skill) * difficulty * 3.5 + difficulty * 0.4
+	var aerial := ball.state.position.y > CONTROL_HEIGHT + BallPhysics.RADIUS
+	if aerial:
+		err *= 1.4  # chest / thigh cushion is harder than a foot trap
 	var fwd := p.facing
 	if p.move_intent.length() > 0.2:
 		fwd = p.move_intent.normalized()
@@ -105,6 +116,9 @@ func _first_touch(p: FootballPlayer) -> void:
 	var noise := Vector3(ctx.rng.randfn(0.0, err), 0.0, ctx.rng.randfn(0.0, err))
 	var out := push + noise
 	out.y = minf(v.y, 0.0) * 0.15
+	if aerial:
+		out = p.velocity * 0.9 + fwd * 0.6 + noise * 0.7
+		out.y = -1.5  # cushioned down to the feet
 	ball.nudge(out, BallPhysics.rolling_spin(Vector3(out.x, 0, out.z)))
 	ctx.events.first_touch.emit(p, 1.0 - clampf(err / 3.0, 0.0, 1.0))
 

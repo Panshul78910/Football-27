@@ -17,6 +17,7 @@ extends Resource
 @export_range(1, 99) var tackling := 55
 @export_range(1, 99) var positioning := 60
 @export_range(1, 99) var reactions := 68
+@export_range(1, 99) var heading := 62
 # Goalkeeping
 @export_range(1, 99) var gk_diving := 40
 @export_range(1, 99) var gk_handling := 40
@@ -57,7 +58,7 @@ static func make_outfield(rng: RandomNumberGenerator, quality: float) -> PlayerA
 	var q := clampf(quality, 30.0, 95.0)
 	for prop in ["pace", "acceleration", "stamina", "strength", "ball_control", "dribbling",
 			"short_passing", "long_passing", "finishing", "shot_power", "curve", "tackling",
-			"positioning", "reactions"]:
+			"positioning", "reactions", "heading"]:
 		a.set(prop, clampi(int(round(rng.randfn(q, 7.0))), 20, 99))
 	return a
 

@@ -14,6 +14,15 @@ var time := 0.0
 var team_attack_sides := PackedInt32Array([1, -1])
 ## Camera basis used to map human stick input to world space.
 var camera_basis := Basis.IDENTITY
+## Match rules when running a match (null in training drills).
+var rules: MatchRules = null
+## Intended receiver of the last pass (set by the kicker at contact).
+var pass_receiver: Node3D = null
+## Team brains updated at the start of every tick (matches only).
+var brains: Array = []
+
+var _ic_cache := {}
+var _ic_time := -1.0
 
 var _pred_serial := -1
 var _pred_time := -1.0
@@ -91,6 +100,18 @@ func ball_prediction() -> PackedVector3Array:
 ## Earliest point where `p` can reach the ball (below `max_height`).
 ## Returns [point, time] — falls back to the final predicted position.
 func intercept_for(p: FootballPlayer, max_height: float = 1.0) -> Array:
+	if _ic_time != time:
+		_ic_cache.clear()
+		_ic_time = time
+	var key := p.get_instance_id() * 8 + int(max_height * 2.0)
+	if _ic_cache.has(key):
+		return _ic_cache[key]
+	var r := _compute_intercept(p, max_height)
+	_ic_cache[key] = r
+	return r
+
+
+func _compute_intercept(p: FootballPlayer, max_height: float) -> Array:
 	var pred := ball_prediction()
 	var speed := p.attributes.sprint_speed() * 0.92
 	var react := p.attributes.reaction_time() * 0.5
@@ -111,15 +132,26 @@ func intercept_for(p: FootballPlayer, max_height: float = 1.0) -> Array:
 
 func tick(dt: float) -> void:
 	time += dt
+	for b in brains:
+		b.update(dt)
 	for p in players:
 		if p.controller != null:
 			p.controller.update(p, self, dt)
 	for p in players:
 		p.integrate(dt)
 	_separate_players()
-	possession.update(dt)
+	if rules == null or rules.possession_active():
+		possession.update(dt)
 	_update_body_colliders()
+	ball.state.last_contact = null
 	ball.simulate(dt)
+	# A deflection off a body counts as that player's touch (throw-ins, corners, own goals).
+	var hit := ball.state.last_contact as FootballPlayer
+	if hit != null:
+		possession.last_touch = hit
+		events.body_deflection.emit(hit)
+	if rules != null:
+		rules.update(dt)
 	for p in players:
 		p.post_ball_update(dt)
 
@@ -149,7 +181,7 @@ func _update_body_colliders() -> void:
 		return
 	w.dynamic_segments.clear()
 	for p in players:
-		if p == possession.holder or p.kick_ignore_time > 0.0 or p.is_diving():
+		if p == possession.holder or p.kick_ignore_time > 0.0 or p.is_grounded_action():
 			continue
 		var seg := p.body_segment
 		seg.a = p.position + Vector3(0, 0.15, 0)

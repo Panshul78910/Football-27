@@ -2,6 +2,7 @@ extends Node3D
 ## Front end: live stadium with an orbiting camera behind the menu UI.
 ## Every button leads to implemented functionality (no placeholders).
 
+const MATCH_INFO := ["match", "EXHIBITION MATCH", "Full football match against an AI side: 11 v 11 or 5-a-side, kick-offs, throw-ins, corners, goal kicks, free kicks, penalties, offside, fouls and cards, half-time and full-time. Play or watch AI vs AI."]
 const MODES := [
 	["free", "TRAINING GROUND", "Free practice with an AI teammate against a reactive goalkeeper. Pass, dribble, shoot, switch players. Tracks goals, shots and pass accuracy."],
 	["shooting", "SHOOTING CHALLENGE", "60 seconds. Random spots between 17 and 28 metres. Beat the keeper — top-corner goals count double."],
@@ -13,8 +14,11 @@ var _t := 0.0
 var _info_title: Label
 var _info_body: Label
 var _info_best: Label
+var _info_panel: Control
 var _menu_box: VBoxContainer
 var _settings: SettingsPanel
+var _match_setup: MatchSetupPanel
+var _bindings: KeyBindingsPanel
 var _controls: PanelContainer
 var _players: Array[FootballPlayer] = []
 var _first_button: Button
@@ -56,6 +60,8 @@ func _exit_tree() -> void:
 
 
 func _process(dt: float) -> void:
+	if _info_panel != null:
+		_info_panel.visible = _menu_box.visible
 	_t += dt
 	var a := _t * 0.06 + 0.6
 	var r := 15.0 + sin(_t * 0.1) * 3.0
@@ -117,6 +123,12 @@ func _build_ui() -> void:
 	_menu_box = VBoxContainer.new()
 	_menu_box.add_theme_constant_override("separation", 10)
 	left.add_child(_menu_box)
+	var mb := _menu_button(MATCH_INFO[1], func() -> void:
+		_open(_match_setup)
+		_match_setup.focus_first())
+	mb.focus_entered.connect(_show_info.bind(MATCH_INFO))
+	mb.mouse_entered.connect(_show_info.bind(MATCH_INFO))
+	_first_button = mb
 	for m in MODES:
 		var b := _menu_button(m[1], func() -> void: SceneRouter.goto_training(m[0]))
 		b.focus_entered.connect(_show_info.bind(m))
@@ -129,7 +141,7 @@ func _build_ui() -> void:
 		_settings.focus_first())
 	_menu_button("QUIT", func() -> void: get_tree().quit())
 
-	var foot := UITheme.label("v%s  ·  Phase 1: training build  ·  11v11 matches are in development (see DEVELOPMENT_PLAN.md)" % ProjectSettings.get_setting("application/config/version"), 15, UITheme.TEXT_DIM)
+	var foot := UITheme.label("v%s  ·  Phase 2: match engine  ·  original game, fictional clubs and players" % ProjectSettings.get_setting("application/config/version"), 15, UITheme.TEXT_DIM)
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	foot.offset_left = 96
 	foot.offset_top = -48
@@ -146,6 +158,7 @@ func _build_ui() -> void:
 	info.offset_bottom = 330
 	info.add_theme_stylebox_override("panel", UITheme.box(Color(0.05, 0.08, 0.17, 0.82), 16, 1, Color(1, 1, 1, 0.08)))
 	root.add_child(info)
+	_info_panel = info
 	var iv := VBoxContainer.new()
 	iv.add_theme_constant_override("separation", 10)
 	info.add_child(iv)
@@ -168,6 +181,18 @@ func _build_ui() -> void:
 	_settings.visible = false
 	_settings.closed.connect(_close_overlays)
 	cc.add_child(_settings)
+	_match_setup = MatchSetupPanel.new()
+	_match_setup.visible = false
+	_match_setup.closed.connect(_close_overlays)
+	cc.add_child(_match_setup)
+	_bindings = KeyBindingsPanel.new()
+	_bindings.visible = false
+	_bindings.closed.connect(func() -> void:
+		_bindings.visible = false
+		_controls_body.text = _controls_text()
+		_controls.visible = true
+		(_controls.get_child(0).get_child(2).get_child(0) as Button).grab_focus())
+	cc.add_child(_bindings)
 	_controls = PanelContainer.new()
 	_controls.visible = false
 	cc.add_child(_controls)
@@ -177,17 +202,46 @@ func _build_ui() -> void:
 	var ct := UITheme.label("CONTROLS", 40, UITheme.TEXT, 900)
 	ct.add_theme_font_override("font", UITheme.display_font())
 	cv.add_child(ct)
-	var body := UITheme.label(HUD.HELP_TEXT + "\n\nHold a kick button to charge power; release to strike.\nAim passes and shots with the movement direction.\nKeyboard and Xbox-style gamepads are supported.", 19, UITheme.TEXT)
-	body.add_theme_font_override("font", HUD._mono())
-	cv.add_child(body)
+	_controls_body = UITheme.label(_controls_text(), 18, UITheme.TEXT)
+	_controls_body.add_theme_font_override("font", HUD._mono())
+	cv.add_child(_controls_body)
+	var ch := HBoxContainer.new()
+	ch.add_theme_constant_override("separation", 12)
+	cv.add_child(ch)
+	var custom := Button.new()
+	custom.text = "CUSTOMISE"
+	custom.custom_minimum_size = Vector2(220, 52)
+	custom.pressed.connect(func() -> void:
+		_controls.visible = false
+		_bindings.visible = true
+		_bindings.focus_first())
+	ch.add_child(custom)
 	var back := Button.new()
 	back.text = "BACK"
 	back.custom_minimum_size = Vector2(220, 52)
 	back.pressed.connect(_close_overlays)
-	cv.add_child(back)
+	ch.add_child(back)
 
-	_show_info(MODES[0])
+	_show_info(MATCH_INFO)
 	_first_button.grab_focus()
+	# Visual-inspection hook: --menu-panel=match|bindings|controls|settings
+	match str(DebugCapture.args.get("menu-panel", "")):
+		"match":
+			_open(_match_setup)
+		"bindings":
+			_menu_box.visible = false
+			_bindings.visible = true
+		"controls":
+			_open(_controls)
+		"settings":
+			_open(_settings)
+
+
+var _controls_body: Label
+
+
+func _controls_text() -> String:
+	return GameSettings.help_lines() + "\n\nHold a kick button to charge power; release to strike. Aim with the movement direction.\nNear a dropping ball any kick button heads or volleys it. Lob from wide in the final third = cross.\nWithout the ball: Shoot = standing tackle, Lob = slide tackle. Keyboard and Xbox-style pads supported."
 
 
 func _menu_button(text: String, cb: Callable) -> Button:
@@ -215,6 +269,8 @@ func _show_info(m: Array) -> void:
 	_info_title.text = m[1]
 	_info_body.text = m[2]
 	match m[0]:
+		"match":
+			_info_best.text = "Match length: %d minutes · Difficulty: %s" % [GameSettings.MATCH_LENGTHS[GameSettings.match_length], GameSettings.DIFFICULTY_NAMES[GameSettings.difficulty]]
 		"shooting":
 			_info_best.text = "Personal best: %d" % GameSettings.best_shooting
 		"1v1":
@@ -227,17 +283,22 @@ func _open(panel: Control) -> void:
 	_menu_box.visible = false
 	panel.visible = true
 	if panel == _controls:
-		(_controls.get_child(0).get_child(2) as Button).grab_focus()
+		_controls_body.text = _controls_text()
+		(_controls.get_child(0).get_child(2).get_child(1) as Button).grab_focus()
 
 
 func _close_overlays() -> void:
 	_settings.visible = false
 	_controls.visible = false
+	_match_setup.visible = false
+	_bindings.visible = false
 	_menu_box.visible = true
 	_first_button.grab_focus()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _bindings.is_listening():
+		return
 	if event.is_action_pressed("pause") and not _menu_box.visible:
 		_close_overlays()
 		get_viewport().set_input_as_handled()

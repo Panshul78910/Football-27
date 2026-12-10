@@ -37,6 +37,11 @@ func _ready() -> void:
 	_option(grid, "Camera", gs.CAMERA_NAMES, gs.camera_mode, func(i: int) -> void: gs.camera_mode = i)
 	_option(grid, "Camera distance", gs.ZOOM_NAMES, gs.camera_zoom, func(i: int) -> void: gs.camera_zoom = i)
 	_option(grid, "Difficulty", gs.DIFFICULTY_NAMES, gs.difficulty, func(i: int) -> void: gs.difficulty = i)
+	var lengths := []
+	for m in gs.MATCH_LENGTHS:
+		lengths.append("%d minutes" % m)
+	_option(grid, "Match length", lengths, gs.match_length, func(i: int) -> void: gs.match_length = i)
+	_check(grid, "Auto-switch to receiver", gs.auto_switch, func(b: bool) -> void: gs.auto_switch = b)
 	_slider(grid, "Master volume", gs.master_volume, func(x: float) -> void: gs.master_volume = x)
 	_slider(grid, "Crowd volume", gs.crowd_volume, func(x: float) -> void:
 		gs.crowd_volume = x

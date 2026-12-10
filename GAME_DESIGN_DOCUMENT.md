@@ -28,8 +28,8 @@ Pillars
 | Training Ground (free play) | ✅ | Striker + AI teammate vs AI keeper; stats; player switching; ball reset |
 | Shooting Challenge | ✅ | 60 s, random spots 17–28 m, top corner = 2 pts, saved personal best |
 | 1v1 Attack | ✅ | 10 attempts vs pressing defender + keeper, saved personal best |
-| Exhibition 11v11 match | ⬜ | Phase 3 (architecture in place: Formation, TeamData, SimContext) |
-| Set pieces (corners, free kicks, penalties) | ⬜ | Phase 4 |
+| Exhibition match | ✅ | 11 v 11 or 5-a-side vs AI (or watch AI vs AI); 6 fictional clubs, 4-3-3 / 4-4-2, length 4–90 min; full laws below |
+| Set-piece training | ⬜ | later (set pieces themselves are in matches) |
 | Season / career | ⬜ | Phase 6 |
 
 ## 4. Controls (keyboard + Xbox-style pad) ✅
@@ -40,7 +40,10 @@ Pillars
 | Pass (hold for power) | J | A |
 | Shoot (hold) / tackle without ball | K | B |
 | Through ball | L | Y |
-| Lofted pass / cross | I | X |
+| Lofted pass / cross (from wide, final third) / slide tackle without ball | I | X |
+| Chip shot | O | RS click |
+| Walk / jockey | Ctrl | LS click |
+| Slide tackle | C | — |
 | Finesse (curled) shot | U | RB |
 | Knock-on (push ball into space) | Space | LT |
 | Standing tackle | E | — |
@@ -49,6 +52,15 @@ Pillars
 | Reset ball (free play) | R | D-pad up |
 | Controls panel | H | D-pad down |
 | Pause | Esc / P | Start |
+
+All of the above are rebindable (Controls → Customise, or Pause → Controls), keyboard and pad,
+with conflicts swapped automatically. Near a dropping ball, any kick input becomes a header or
+volley.
+
+Match laws implemented: kick-off, goals, throw-ins, corners, goal kicks, direct/indirect free
+kicks (wall 9.15 m), penalties, offside, fouls (careless/reckless/excessive), advantage, yellow,
+second yellow, red (DOGSO), half-time with change of ends, stoppage time, full-time.
+Not yet: handball, back-pass, keeper 6-second rule, substitutions, injuries, extra time.
 
 Kick input model: press → power meter fills over 0.95 s → release strikes. Requests are
 buffered for 0.45 s so first-time shots and passes work as the ball arrives. Aim is the

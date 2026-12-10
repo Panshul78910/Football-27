@@ -59,20 +59,106 @@ static func shot_target(kicker: FootballPlayer, req: KickRequest, ctx: SimContex
 	return Vector3(goal_x, minf(height, FieldDims.GOAL_HEIGHT - 0.35), z)
 
 
+## Best cross target: a team-mate attacking the box, else the far-post zone.
+static func cross_target(kicker: FootballPlayer, ctx: SimContext) -> Vector3:
+	var side := ctx.attack_side(kicker.team_id)
+	var from := ctx.ball.state.position
+	var best: FootballPlayer = null
+	var best_score := INF
+	for mate in ctx.teammates_of(kicker):
+		if mate.role == FootballPlayer.Role.GOALKEEPER:
+			continue
+		if not FieldDims.is_inside_penalty_area(mate.position, side):
+			continue
+		var d_goal := (mate.position - FieldDims.goal_centre(side)).length()
+		var score := d_goal * 0.4 - minf(ctx.nearest_opponent_distance(mate), 4.0)
+		if score < best_score:
+			best_score = score
+			best = mate
+	if best != null:
+		var t := best.position + best.velocity * 1.1
+		t.x = side * minf(side * t.x, FieldDims.HALF_LENGTH - 4.0)
+		return t
+	var far_z := -signf(from.z) * 2.5 if absf(from.z) > 1.0 else 0.0
+	return Vector3(side * (FieldDims.HALF_LENGTH - 8.0), 0, far_z)
+
+
+## Headed ball: limited pace, aimed with the neck muscles — less accurate.
+static func _plan_header(kicker: FootballPlayer, req: KickRequest, ctx: SimContext) -> KickSolver.Result:
+	var a := kicker.attributes
+	var from := ctx.ball.state.position
+	var side := ctx.attack_side(kicker.team_id)
+	var hq := PlayerAttributes.n(a.heading)
+	var incoming := ctx.ball.state.velocity.length()
+	var speed := lerpf(7.0, 13.0, req.power) * (0.8 + 0.35 * hq) + incoming * 0.25
+	var target: Vector3
+	var res: KickSolver.Result
+	if req.is_shot():
+		target = shot_target(kicker, req, ctx)
+		target.y = clampf(0.35 + req.power * 0.9, 0.3, 1.9)
+		speed = maxf(speed, 10.0 + Vector2(target.x - from.x, target.z - from.z).length() * 0.35)
+		res = KickSolver.driven(from, target, speed, 0.0, 2.0)
+	elif req.kind == KickRequest.Kind.CLEARANCE or req.kind == KickRequest.Kind.LOB_PASS:
+		var dir := req.direction if req.direction.length() > 0.2 else Vector3(side, 0, -signf(from.z) * 0.5)
+		dir = Vector3(dir.x, 0, dir.z).normalized()
+		res = KickSolver.Result.new()
+		res.velocity = dir * speed * 1.15 * cos(0.55) + Vector3.UP * speed * 1.15 * sin(0.55)
+		res.spin = dir.cross(Vector3.UP) * 6.0
+		target = from + dir * 15.0
+	else:
+		var mate: FootballPlayer = req.target_player as FootballPlayer
+		if mate == null:
+			mate = select_receiver(kicker, req.direction, ctx, false)
+		if mate != null:
+			target = mate.position + mate.velocity * 0.6
+		else:
+			var dir2 := req.direction if req.direction.length() > 0.2 else kicker.facing
+			target = from + Vector3(dir2.x, 0, dir2.z).normalized() * 10.0
+		target = FieldDims.clamp_to_pitch(target, 0.5)
+		target.y = BallPhysics.RADIUS
+		var dist := Vector2(target.x - from.x, target.z - from.z).length()
+		res = KickSolver.driven(from, target, clampf(4.0 + dist * 0.55, 5.0, speed), 0.0, 0.0)
+	var sigma := lerpf(0.11, 0.025, hq) * (0.8 + 0.4 * req.power)
+	sigma *= 1.0 + 0.5 * clampf(1.0 - ctx.nearest_opponent_distance(kicker) / 2.0, 0.0, 1.0)
+	KickSolver.apply_error(res, sigma, sigma, ctx.rng, 0.0)
+	return res
+
+
 static func plan(kicker: FootballPlayer, req: KickRequest, ctx: SimContext) -> KickSolver.Result:
 	var a := kicker.attributes
 	var from := ctx.ball.state.position
 	var side := ctx.attack_side(kicker.team_id)
+	if kicker.action == FootballPlayer.Action.HEADER:
+		return _plan_header(kicker, req, ctx)
 	var res: KickSolver.Result
 	var skill := a.short_passing
 	var aim_dir := Vector3.ZERO
 	var pitch_bias := 0.0
+	# Outfield throw-in: two-handed overhead throw, a looping ball.
+	if req.kind == KickRequest.Kind.THROW and kicker.role == FootballPlayer.Role.OUTFIELD:
+		var tm: FootballPlayer = req.target_player as FootballPlayer
+		var tt: Vector3
+		if req.has_target_point:
+			tt = req.target_point
+		elif tm != null:
+			tt = tm.position + tm.velocity * 0.8
+		else:
+			var td := req.direction if req.direction.length() > 0.2 else kicker.facing
+			tt = from + Vector3(td.x, 0, td.z).normalized() * lerpf(6.0, 22.0, req.power)
+		var flat := Vector2(tt.x - from.x, tt.z - from.z)
+		if flat.length() > 24.0:
+			tt = from + Vector3(flat.x, 0, flat.y).normalized() * 24.0
+		tt = FieldDims.clamp_to_pitch(tt, 0.5)
+		var tr := KickSolver.lofted(from, tt, deg_to_rad(24.0), 2.0)
+		KickSolver.apply_error(tr, 0.03, 0.03, ctx.rng, 0.0)
+		return tr
 	match req.kind:
 		KickRequest.Kind.GROUND_PASS, KickRequest.Kind.THROUGH_PASS, KickRequest.Kind.THROW:
 			var through := req.kind == KickRequest.Kind.THROUGH_PASS
 			var mate: FootballPlayer = req.target_player as FootballPlayer
 			if mate == null and not req.has_target_point:
 				mate = select_receiver(kicker, req.direction, ctx, through)
+				req.target_player = mate
 			var target: Vector3
 			var arrive := 2.0
 			if req.has_target_point:
@@ -108,6 +194,7 @@ static func plan(kicker: FootballPlayer, req: KickRequest, ctx: SimContext) -> K
 				var mate2: FootballPlayer = req.target_player as FootballPlayer
 				if mate2 == null:
 					mate2 = select_receiver(kicker, req.direction, ctx, true)
+					req.target_player = mate2
 				if mate2 != null:
 					target2 = mate2.position + mate2.velocity * 1.6
 				else:
@@ -118,6 +205,22 @@ static func plan(kicker: FootballPlayer, req: KickRequest, ctx: SimContext) -> K
 			res = KickSolver.lofted(from, target2, angle, 10.0)
 			aim_dir = target2 - from
 			skill = a.long_passing
+		KickRequest.Kind.CROSS:
+			var ct := req.target_point if req.has_target_point else cross_target(kicker, ctx)
+			ct = FieldDims.clamp_to_pitch(ct, 0.5)
+			# Whipped delivery: flatter and faster with more power.
+			res = KickSolver.lofted(from, ct, deg_to_rad(lerpf(30.0, 19.0, req.power)), 5.0)
+			aim_dir = ct - from
+			skill = int((a.long_passing + a.curve) / 2.0)
+		KickRequest.Kind.CHIP_SHOT:
+			var gt := shot_target(kicker, req, ctx)
+			# Land just over the line so the ball drops under the bar behind the keeper.
+			var land := Vector3(side * (FieldDims.HALF_LENGTH + 0.9), 0.0, gt.z * 0.85)
+			var chip_d := Vector2(land.x - from.x, land.z - from.z).length()
+			var chip_angle := deg_to_rad(clampf(62.0 - chip_d * 0.9, 38.0, 56.0))
+			res = KickSolver.lofted(from, land, chip_angle, 14.0)
+			aim_dir = land - from
+			skill = int((a.finishing + a.curve) / 2.0)
 		KickRequest.Kind.SHOT, KickRequest.Kind.FINESSE_SHOT:
 			var t := shot_target(kicker, req, ctx)
 			var finesse := req.kind == KickRequest.Kind.FINESSE_SHOT
@@ -168,5 +271,7 @@ static func plan(kicker: FootballPlayer, req: KickRequest, ctx: SimContext) -> K
 	sigma *= 1.0 + 0.5 * clampf(1.0 - opp_d / 3.0, 0.0, 1.0)
 	if req.kind == KickRequest.Kind.KNOCK_ON:
 		sigma *= 0.6
+	# Fatigue costs precision.
+	sigma *= 1.0 + 0.5 * clampf(1.0 - kicker.stamina / 0.4, 0.0, 1.0)
 	KickSolver.apply_error(res, sigma, sigma * 0.8, ctx.rng, pitch_bias)
 	return res

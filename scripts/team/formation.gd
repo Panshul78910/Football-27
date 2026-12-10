@@ -14,6 +14,10 @@ extends Resource
 static func create(id: String) -> Formation:
 	var f := Formation.new()
 	match id:
+		"5v5":
+			f.display_name = "2-1-1 (5-a-side)"
+			f.slots = [Vector2(0.02, 0.0), Vector2(0.22, -0.45), Vector2(0.22, 0.45), Vector2(0.45, 0.0), Vector2(0.64, 0.0)]
+			f.roles = PackedStringArray(["GK", "DL", "DR", "CM", "ST"])
 		"4-4-2":
 			f.display_name = "4-4-2"
 			f.slots = [Vector2(0.02, 0.0),

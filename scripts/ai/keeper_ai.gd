@@ -19,6 +19,7 @@ var _planned := true
 var _shuffle_to := Vector3.ZERO
 var _has_shuffle := false
 var _parry_cd := 0.0
+var _restart_wait := -1.0
 
 
 func update(p: FootballPlayer, ctx: SimContext, dt: float) -> void:
@@ -27,6 +28,11 @@ func update(p: FootballPlayer, ctx: SimContext, dt: float) -> void:
 	var own_side := -ctx.attack_side(p.team_id)
 	var goal := FieldDims.goal_centre(own_side)
 
+	var rules := ctx.rules
+	if rules != null and not rules.is_live():
+		_dead_ball(p, ctx, dt)
+		return
+	_restart_wait = -1.0
 	if p.is_holding_ball_in_hands():
 		_distribute(p, ctx)
 		return
@@ -107,6 +113,13 @@ func _plan_save(p: FootballPlayer, ctx: SimContext, own_side: int) -> void:
 			break
 	if t_cross < 0.0:
 		return
+	# Penalty: the keeper must commit early and may guess the wrong way.
+	var rules := ctx.rules
+	if rules != null and rules.last_restart == MatchRules.Restart.PENALTY and rules.phase_time < 1.2:
+		if ctx.rng.randf() < 0.42:
+			crossing.z = -crossing.z
+		p.start_dive(crossing, clampf(t_cross, 0.25, 0.5))
+		return
 	# Would it be on target? Check the goal-line crossing too.
 	var on_target := false
 	var line_x := own_side * FieldDims.HALF_LENGTH
@@ -136,6 +149,8 @@ func _plan_save(p: FootballPlayer, ctx: SimContext, own_side: int) -> void:
 func _try_handle(p: FootballPlayer, ctx: SimContext) -> void:
 	var ball := ctx.ball
 	if ball.held_by != null or _parry_cd > 0.0:
+		return
+	if ctx.rules != null and not ctx.rules.is_live():
 		return
 	var bp := ball.state.position
 	if not p.can_use_hands(bp) or p.kick_ignore_time > 0.0:
@@ -175,6 +190,50 @@ func _try_handle(p: FootballPlayer, ctx: SimContext) -> void:
 		_parry_cd = 0.45
 		p.kick_ignore_time = 0.45
 		ctx.events.keeper_save.emit(p, false)
+
+
+func _dead_ball(p: FootballPlayer, ctx: SimContext, dt: float) -> void:
+	var rules := ctx.rules
+	look_at_ball(p, ctx)
+	if rules.is_taker(p):
+		p.move_intent = Vector3.ZERO
+		if rules.phase != MatchRules.Phase.WAIT_RESTART:
+			return
+		if _restart_wait < 0.0:
+			_restart_wait = ctx.rng.randf_range(1.0, 2.0)
+		_restart_wait -= dt
+		if _restart_wait <= 0.0 and not p.is_busy() and p.buffered_kick == null:
+			_restart_wait = 1.5
+			_goal_kick(p, ctx)
+		return
+	_restart_wait = -1.0
+	if p.has_set_piece_target:
+		steer_to(p, p.set_piece_target, 0.2, 8.0)
+	else:
+		p.move_intent = Vector3.ZERO
+
+
+## Goal kick: short to a free defender, otherwise long to a midfielder / forward.
+func _goal_kick(p: FootballPlayer, ctx: SimContext) -> void:
+	var side := ctx.attack_side(p.team_id)
+	var short: FootballPlayer = null
+	var long_t: FootballPlayer = null
+	var best_long := -INF
+	for mate in ctx.teammates_of(p):
+		var d := (mate.position - p.position).length()
+		var free := ctx.nearest_opponent_distance(mate)
+		if d < 25.0 and free > 6.0 and (short == null or free > ctx.nearest_opponent_distance(short)):
+			short = mate
+		var adv := mate.position.x * side
+		if d > 30.0 and d < 60.0 and free + adv * 0.05 > best_long:
+			best_long = free + adv * 0.05
+			long_t = mate
+	if short != null and ctx.rng.randf() < 0.55:
+		p.request_kick(KickRequest.make(KickRequest.Kind.GROUND_PASS, 0.45, short.position - p.position).with_receiver(short))
+	elif long_t != null:
+		p.request_kick(KickRequest.make(KickRequest.Kind.LOB_PASS, 0.8, long_t.position - p.position).with_receiver(long_t))
+	else:
+		p.request_kick(KickRequest.make(KickRequest.Kind.CLEARANCE, 0.85, Vector3(side, 0, 0)))
 
 
 func _distribute(p: FootballPlayer, ctx: SimContext) -> void:

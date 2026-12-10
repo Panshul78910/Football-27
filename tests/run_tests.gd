@@ -11,6 +11,7 @@ const SUITES := [
 	"res://tests/test_kick_solver.gd",
 	"res://tests/test_rules_and_team.gd",
 	"res://tests/test_player_and_ai.gd",
+	"res://tests/test_match.gd",
 ]
 
 var failures := 0

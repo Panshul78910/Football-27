@@ -3,9 +3,9 @@ extends RefCounted
 ## A player's intention to strike the ball. Resolved into an actual trajectory
 ## by KickPlanner at the moment of foot-ball contact.
 
-enum Kind { GROUND_PASS, THROUGH_PASS, LOB_PASS, SHOT, FINESSE_SHOT, KNOCK_ON, CLEARANCE, THROW }
+enum Kind { GROUND_PASS, THROUGH_PASS, LOB_PASS, SHOT, FINESSE_SHOT, KNOCK_ON, CLEARANCE, THROW, CHIP_SHOT, CROSS }
 
-const NAMES := ["Pass", "Through ball", "Lofted pass", "Shot", "Finesse shot", "Knock-on", "Clearance", "Throw"]
+const NAMES := ["Pass", "Through ball", "Lofted pass", "Shot", "Finesse shot", "Knock-on", "Clearance", "Throw", "Chip shot", "Cross"]
 
 var kind: Kind = Kind.GROUND_PASS
 ## 0..1
@@ -41,7 +41,11 @@ func with_receiver(p: Node3D) -> KickRequest:
 
 
 func is_shot() -> bool:
-	return kind == Kind.SHOT or kind == Kind.FINESSE_SHOT
+	return kind == Kind.SHOT or kind == Kind.FINESSE_SHOT or kind == Kind.CHIP_SHOT
+
+
+static func is_shot_kind(k: int) -> bool:
+	return k == Kind.SHOT or k == Kind.FINESSE_SHOT or k == Kind.CHIP_SHOT
 
 
 static func kind_name(k: int) -> String:

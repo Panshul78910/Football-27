@@ -221,7 +221,8 @@ func animate(dt: float, p: FootballPlayer) -> void:
 	var lean := 0.05 + 0.22 * run
 	var bob := absf(cos(phase)) * 0.045 * run
 	var roll := 0.0
-	var lift := 0.0
+	var tilt := 0.0
+	var lift := p.jump_offset
 	var arm_side_l := 0.08
 	var arm_side_r := -0.08
 
@@ -316,6 +317,35 @@ func animate(dt: float, p: FootballPlayer) -> void:
 			kl = 0.4
 			kr = 0.2
 			lean = 0.0
+		FootballPlayer.Action.SLIDE:
+			# Lead leg out, body leaning back onto the grass.
+			var u7 := clampf(p.action_time / 0.15, 0.0, 1.0)
+			hr = -1.45 * u7
+			kr = 0.05
+			hl = -0.2 * u7
+			kl = 1.6 * u7
+			tilt = -1.05 * u7
+			bob = -0.62 * u7
+			lean = -0.25 * u7
+			sl = 0.6 * u7
+			sr = -0.5 * u7
+			arm_side_l = 0.7
+			arm_side_r = -0.7
+		FootballPlayer.Action.HEADER:
+			var u8 := clampf(p.action_time / 0.5, 0.0, 1.0)
+			var arch := sin(u8 * PI)
+			sl = -1.3 * arch
+			sr = -1.3 * arch
+			el = -0.5
+			er = -0.5
+			arm_side_l = 0.5
+			arm_side_r = -0.5
+			kl = 0.9 * arch
+			kr = 0.9 * arch
+			hl = -0.3 * arch
+			hr = -0.3 * arch
+			# Arch back, then snap the head through the ball.
+			lean = lerpf(-0.35, 0.45, smoothstep(0.25, 0.55, u8)) * arch
 		FootballPlayer.Action.THROW:
 			var u6 := clampf(p.action_time / p.action_duration, 0.0, 1.0)
 			sr = lerpf(1.2, -2.6, smoothstep(0.2, 0.6, u6))
@@ -333,11 +363,16 @@ func animate(dt: float, p: FootballPlayer) -> void:
 	spine.rotation.x = lean
 	body.position.y = bob + lift
 	body.rotation.z = roll
+	body.rotation.x = tilt
+	if tilt != 0.0:
+		body.position.z = sin(tilt) * 0.5
 	if roll != 0.0:
 		body.position.x = -sin(roll) * 0.9
 		body.position.y += (1.0 - cos(roll)) * -0.55
 	else:
 		body.position.x = 0.0
+	if tilt == 0.0:
+		body.position.z = 0.0
 	# Look at the ball a little.
 	if p.ctx != null:
 		var to_ball := p.ctx.ball.state.position - (p.position + Vector3(0, 1.7, 0))

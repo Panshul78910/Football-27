@@ -10,6 +10,8 @@ const QUALITY_NAMES := ["Low", "Medium", "High", "Ultra"]
 const DIFFICULTY_NAMES := ["Amateur", "Professional", "World Class"]
 const CAMERA_NAMES := ["Broadcast", "Pro (behind player)"]
 const ZOOM_NAMES := ["Near", "Normal", "Far"]
+## Real minutes per match (two halves); the clock always shows 90 minutes.
+const MATCH_LENGTHS := [4, 6, 10, 16, 20, 30, 90]
 
 var fullscreen := false
 var vsync := true
@@ -22,6 +24,10 @@ var difficulty := 1
 var show_help := true
 var best_shooting := 0
 var best_one_v_one := 0
+var match_length := 2          # index into MATCH_LENGTHS
+var auto_switch := true
+## Per-action binding overrides: action -> {"key": physical keycode, "joy": encoded pad input}
+var bindings := {}
 
 
 func _ready() -> void:
@@ -36,6 +42,10 @@ func keeper_skill_scale() -> float:
 
 func defender_aggression() -> float:
 	return [0.35, 0.6, 0.9][clampi(difficulty, 0, 2)]
+
+
+func half_real_seconds() -> float:
+	return MATCH_LENGTHS[clampi(match_length, 0, MATCH_LENGTHS.size() - 1)] * 30.0
 
 
 func load_settings() -> void:
@@ -53,6 +63,12 @@ func load_settings() -> void:
 	crowd_volume = cfg.get_value("audio", "crowd", crowd_volume)
 	best_shooting = cfg.get_value("records", "shooting", best_shooting)
 	best_one_v_one = cfg.get_value("records", "one_v_one", best_one_v_one)
+	match_length = cfg.get_value("gameplay", "match_length", match_length)
+	auto_switch = cfg.get_value("gameplay", "auto_switch", auto_switch)
+	bindings = cfg.get_value("input", "bindings", {})
+	if typeof(bindings) != TYPE_DICTIONARY:
+		bindings = {}
+	rebuild_input_map()
 
 
 func save_settings() -> void:
@@ -68,6 +84,9 @@ func save_settings() -> void:
 	cfg.set_value("audio", "crowd", crowd_volume)
 	cfg.set_value("records", "shooting", best_shooting)
 	cfg.set_value("records", "one_v_one", best_one_v_one)
+	cfg.set_value("gameplay", "match_length", match_length)
+	cfg.set_value("gameplay", "auto_switch", auto_switch)
+	cfg.set_value("input", "bindings", bindings)
 	var err := cfg.save(PATH)
 	if err != OK:
 		push_error("Could not save settings: %s" % error_string(err))
@@ -106,47 +125,178 @@ func set_record(key: String, value: int) -> bool:
 
 
 # ------------------------------------------------------------------ input map
-func _key(code: Key) -> InputEventKey:
+## Rebindable actions: [action, label, default key, alt key, default pad input].
+## Pad inputs are encoded: 0..99 = JoyButton index, 100 + axis*2 (+1 for
+## positive direction) = an axis half (sticks / triggers), -1 = none.
+const ACTIONS := [
+	["move_up", "Move up", KEY_W, KEY_UP, 100 + JOY_AXIS_LEFT_Y * 2],
+	["move_down", "Move down", KEY_S, KEY_DOWN, 101 + JOY_AXIS_LEFT_Y * 2],
+	["move_left", "Move left", KEY_A, KEY_LEFT, 100 + JOY_AXIS_LEFT_X * 2],
+	["move_right", "Move right", KEY_D, KEY_RIGHT, 101 + JOY_AXIS_LEFT_X * 2],
+	["sprint", "Sprint", KEY_SHIFT, 0, 101 + JOY_AXIS_TRIGGER_RIGHT * 2],
+	["walk", "Walk / jockey", KEY_CTRL, 0, JOY_BUTTON_LEFT_STICK],
+	["pass", "Short pass", KEY_J, 0, JOY_BUTTON_A],
+	["shoot", "Shoot / tackle", KEY_K, 0, JOY_BUTTON_B],
+	["through_pass", "Through ball", KEY_L, 0, JOY_BUTTON_Y],
+	["lob_pass", "Lob / cross / slide", KEY_I, 0, JOY_BUTTON_X],
+	["finesse_shot", "Finesse shot", KEY_U, 0, JOY_BUTTON_RIGHT_SHOULDER],
+	["chip_shot", "Chip shot", KEY_O, 0, JOY_BUTTON_RIGHT_STICK],
+	["knock_on", "Knock-on", KEY_SPACE, 0, 101 + JOY_AXIS_TRIGGER_LEFT * 2],
+	["tackle", "Standing tackle", KEY_E, 0, -1],
+	["slide_tackle", "Slide tackle", KEY_C, 0, -1],
+	["switch_player", "Switch player", KEY_Q, 0, JOY_BUTTON_LEFT_SHOULDER],
+	["camera_toggle", "Camera", KEY_V, 0, JOY_BUTTON_BACK],
+	["reset_ball", "Reset ball (training)", KEY_R, 0, JOY_BUTTON_DPAD_UP],
+	["toggle_help", "Controls panel", KEY_H, 0, JOY_BUTTON_DPAD_DOWN],
+	["pause", "Pause", KEY_ESCAPE, KEY_P, JOY_BUTTON_START],
+]
+
+
+func _key(code: int) -> InputEventKey:
 	var e := InputEventKey.new()
-	e.physical_keycode = code
+	e.physical_keycode = code as Key
 	return e
 
 
-func _joy_button(b: JoyButton) -> InputEventJoypadButton:
-	var e := InputEventJoypadButton.new()
-	e.button_index = b
-	return e
+static func pad_event(code: int) -> InputEvent:
+	if code < 0:
+		return null
+	if code < 100:
+		var b := InputEventJoypadButton.new()
+		b.button_index = code as JoyButton
+		return b
+	var m := InputEventJoypadMotion.new()
+	m.axis = ((code - 100) / 2) as JoyAxis
+	m.axis_value = 1.0 if (code - 100) % 2 == 1 else -1.0
+	return m
 
 
-func _joy_axis(axis: JoyAxis, value: float) -> InputEventJoypadMotion:
-	var e := InputEventJoypadMotion.new()
-	e.axis = axis
-	e.axis_value = value
-	return e
+## Encodes a pad event (button or axis half) or returns -1.
+static func encode_pad(e: InputEvent) -> int:
+	if e is InputEventJoypadButton:
+		return (e as InputEventJoypadButton).button_index
+	if e is InputEventJoypadMotion:
+		var m := e as InputEventJoypadMotion
+		if absf(m.axis_value) < 0.5:
+			return -1
+		return 100 + m.axis * 2 + (1 if m.axis_value > 0.0 else 0)
+	return -1
 
 
-func _add(action: String, events: Array, deadzone: float = 0.3) -> void:
-	if not InputMap.has_action(action):
-		InputMap.add_action(action, deadzone)
-	for e in events:
-		InputMap.action_add_event(action, e)
+static func pad_name(code: int) -> String:
+	if code < 0:
+		return "—"
+	if code < 100:
+		var names := {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
+			JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB", JOY_BUTTON_BACK: "Back",
+			JOY_BUTTON_START: "Start", JOY_BUTTON_LEFT_STICK: "LS click", JOY_BUTTON_RIGHT_STICK: "RS click",
+			JOY_BUTTON_DPAD_UP: "D-pad up", JOY_BUTTON_DPAD_DOWN: "D-pad down", JOY_BUTTON_DPAD_LEFT: "D-pad left",
+			JOY_BUTTON_DPAD_RIGHT: "D-pad right", JOY_BUTTON_GUIDE: "Guide"}
+		return names.get(code, "Button %d" % code)
+	var axis := (code - 100) / 2
+	var pos := (code - 100) % 2 == 1
+	match axis:
+		JOY_AXIS_LEFT_X:
+			return "Left stick " + ("right" if pos else "left")
+		JOY_AXIS_LEFT_Y:
+			return "Left stick " + ("down" if pos else "up")
+		JOY_AXIS_RIGHT_X:
+			return "Right stick " + ("right" if pos else "left")
+		JOY_AXIS_RIGHT_Y:
+			return "Right stick " + ("down" if pos else "up")
+		JOY_AXIS_TRIGGER_LEFT:
+			return "LT"
+		JOY_AXIS_TRIGGER_RIGHT:
+			return "RT"
+	return "Axis %d" % axis
+
+
+func default_binding(action: String) -> Dictionary:
+	for a in ACTIONS:
+		if a[0] == action:
+			return {"key": a[2], "joy": a[4]}
+	return {"key": 0, "joy": -1}
+
+
+func binding(action: String) -> Dictionary:
+	var d := default_binding(action)
+	if bindings.has(action):
+		var o: Dictionary = bindings[action]
+		d["key"] = int(o.get("key", d["key"]))
+		d["joy"] = int(o.get("joy", d["joy"]))
+	return d
+
+
+## Sets the primary key or pad input of an action. If another action already
+## uses that input, the two swap so no input ends up bound twice.
+func set_binding(action: String, field: String, value: int) -> void:
+	var mine := binding(action)
+	var old: int = mine[field]
+	for a in ACTIONS:
+		var other: String = a[0]
+		if other == action:
+			continue
+		var ob := binding(other)
+		var conflict := int(ob[field]) == value and (value > 0 if field == "key" else value >= 0)
+		if conflict:
+			ob[field] = old
+			bindings[other] = ob
+	mine[field] = value
+	bindings[action] = mine
+	rebuild_input_map()
+
+
+func reset_bindings() -> void:
+	bindings = {}
+	rebuild_input_map()
+
+
+func key_name(code: int) -> String:
+	if code <= 0:
+		return "—"
+	return OS.get_keycode_string(code as Key)
+
+
+func rebuild_input_map() -> void:
+	for a in ACTIONS:
+		var action: String = a[0]
+		var dz := 0.2 if action.begins_with("move_") else 0.3
+		if InputMap.has_action(action):
+			InputMap.action_erase_events(action)
+		else:
+			InputMap.add_action(action, dz)
+		var b := binding(action)
+		if int(b["key"]) > 0:
+			InputMap.action_add_event(action, _key(int(b["key"])))
+		var alt: int = a[3]
+		if alt > 0 and alt != int(b["key"]):
+			InputMap.action_add_event(action, _key(alt))
+		var pe := pad_event(int(b["joy"]))
+		if pe != null:
+			InputMap.action_add_event(action, pe)
 
 
 func setup_input_map() -> void:
-	_add("move_up", [_key(KEY_W), _key(KEY_UP), _joy_axis(JOY_AXIS_LEFT_Y, -1.0)], 0.2)
-	_add("move_down", [_key(KEY_S), _key(KEY_DOWN), _joy_axis(JOY_AXIS_LEFT_Y, 1.0)], 0.2)
-	_add("move_left", [_key(KEY_A), _key(KEY_LEFT), _joy_axis(JOY_AXIS_LEFT_X, -1.0)], 0.2)
-	_add("move_right", [_key(KEY_D), _key(KEY_RIGHT), _joy_axis(JOY_AXIS_LEFT_X, 1.0)], 0.2)
-	_add("sprint", [_key(KEY_SHIFT), _joy_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)])
-	_add("pass", [_key(KEY_J), _joy_button(JOY_BUTTON_A)])
-	_add("shoot", [_key(KEY_K), _joy_button(JOY_BUTTON_B)])
-	_add("through_pass", [_key(KEY_L), _joy_button(JOY_BUTTON_Y)])
-	_add("lob_pass", [_key(KEY_I), _joy_button(JOY_BUTTON_X)])
-	_add("finesse_shot", [_key(KEY_U), _joy_button(JOY_BUTTON_RIGHT_SHOULDER)])
-	_add("knock_on", [_key(KEY_SPACE), _joy_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)])
-	_add("tackle", [_key(KEY_E)])
-	_add("switch_player", [_key(KEY_Q), _joy_button(JOY_BUTTON_LEFT_SHOULDER)])
-	_add("camera_toggle", [_key(KEY_V), _joy_button(JOY_BUTTON_BACK)])
-	_add("reset_ball", [_key(KEY_R), _joy_button(JOY_BUTTON_DPAD_UP)])
-	_add("toggle_help", [_key(KEY_H), _joy_button(JOY_BUTTON_DPAD_DOWN)])
-	_add("pause", [_key(KEY_ESCAPE), _key(KEY_P), _joy_button(JOY_BUTTON_START)])
+	rebuild_input_map()
+
+
+## Controls summary generated from the live bindings.
+func help_lines(match_mode: bool = false) -> String:
+	var rows := []
+	for a in ACTIONS:
+		var action: String = a[0]
+		if action in ["move_down", "move_left", "move_right"]:
+			continue
+		if action == "reset_ball" and match_mode:
+			continue
+		var b := binding(action)
+		var label: String = a[1]
+		var keys := key_name(int(b["key"]))
+		if action == "move_up":
+			label = "Move"
+			keys = "%s%s%s%s" % [key_name(int(binding("move_up")["key"])), key_name(int(binding("move_left")["key"])),
+				key_name(int(binding("move_down")["key"])), key_name(int(binding("move_right")["key"]))] + " / Arrows"
+			rows.append("%-21s%s · Left stick" % [label.to_upper(), keys])
+			continue
+		rows.append("%-21s%s · %s" % [label.to_upper(), keys, pad_name(int(b["joy"]))])
+	return "\n".join(rows)

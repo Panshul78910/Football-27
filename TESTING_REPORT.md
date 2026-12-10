@@ -7,17 +7,21 @@ Arc 140V, window 1600×900 (UI authored at 1920×1080).
 ```powershell
 .\tools\run_tests.ps1      # unit tests; non-zero exit on any failure or SCRIPT ERROR
 .\tools\smoke_all.ps1      # 3 drill soaks (75 s simulated each, bot-driven) + 4 screenshots
+.\tools\run_godot.ps1 -Timeout 400 -- --headless -s res://tests/diag_match.gd -- --seconds=180 --seed=11   # AI match diagnostic
+.\tools\run_godot.ps1 -Timeout 300 -- --headless --fixed-fps 120 -- --scene=match --bot --half-seconds=40 --quit-frames=14000   # full match soak
+.\tools\run_godot.ps1 -Timeout 120 -- -- --scene=match --bot --force-restart=corner --capture=tests/output/c.png --capture-frames=420
 .\tools\run_godot.ps1 -Timeout 120 -- --headless -s res://tests/bench.gd                     # micro-benchmarks
 .\tools\run_godot.ps1 -Timeout 150 -- --disable-vsync -- --scene=training --drill=free --bot --perf --quit-frames=3000   # frame timing
 ```
 
-## 2. Unit tests — 28 / 28 passing
+## 2. Unit tests — 45 / 45 passing
 | Suite | Tests | What is verified |
 |---|---|---|
-| test_ball_physics | 12 | free-fall time (10 m in 1.42–1.48 s), grass rebound ratio 0.30–0.55, drag (30 m/s loses 15–35 % in 1 s), Magnus direction + size (1–5 m bend over 20 m), topspin dips vs backspin floats, skid→roll transition, 3-D roll == 1-D model (±2 %), FIFA-like roll distances, post rebound, net keeps the ball in the goal, side netting from outside, determinism |
-| test_kick_solver | 5 | ground passes arrive at the requested pace (±0.35 m/s at 10/20/35 m), lofted passes land within 1.2 m (20/35/50 m), driven + curled shots pass within 0.3 m of the target, live 360 Hz ball matches the 60 Hz solver (±0.35 m), execution-error spread scales with sigma |
-| test_rules_and_team | 6 | goal-line rule (whole ball), out of play, penalty area, 4-3-3 / 4-4-2 positions on the pitch and ahead of the keeper (256 checks), deterministic squad generation, attribute effects |
-| test_player_and_ai | 5 | 0→90 % top speed in 0.9–2.5 s and attribute top speed reached, sprint dribble + 90° turn keeps the ball, 18 m pass received ≥ 4/5, shots vs keeper produce goals and saves, defender dispossesses a static dribbler ≥ 3/6 |
+| test_ball_physics | 12 | free-fall time (10 m in 1.42–1.48 s), grass rebound ratio 0.30–0.55, drag (30 m/s loses 15–35 % in 1 s), Magnus direction + size (1–5 m bend over 20 m), topspin dips vs backspin floats, skid→roll transition, 3-D roll == 1-D model (±2 %), roll distances, post rebound, net keeps the ball in goal, side netting, determinism |
+| test_kick_solver | 5 | ground passes arrive at requested pace, lofted passes land within 1.2 m, driven + curled shots within 0.3 m of target, live 360 Hz ball matches the solver, execution error scales with skill |
+| test_rules_and_team | 6 | goal-line rule (whole ball), out of play, penalty area, formation positions (256 checks), deterministic squads, attribute effects |
+| test_player_and_ai | 5 | acceleration/top speed, sprint dribble + 90° turn keeps the ball, 18 m pass received, shots vs keeper, defender dispossesses a dribbler |
+| test_match | 17 | throw-in award/spot/taker holds ball/back in play; goal kick vs corner by last touch, goal-area spot, opponents out of the box, 9.15 m at corners; goal + own goal scoring, kick-off positions (own halves, outside the circle); offside called on receiving, onside not called, no offside from a throw-in; foul → free kick at the spot + yellow, 9.15 m, second yellow → sent off, foul in box → penalty with legal positions + keeper on line; DOGSO → red; clock: waits for kick-off, half-time after 45+stoppage, ends swap, 2nd-half kick-off by other team, full-time 90+N; interception changes possession; chip clears a keeper 5 m out (6/6 goals); cross lands in the box near the striker; header redirects ball to goal; slide tackle wins ball from the front / fouls from behind; 45 m/s shots never penetrate the post; key rebinding swaps conflicts + resets; 180 s AI 11v11 and 90 s 5v5 flow checks (passing, completion ≥ 50 %/45 %, live ball > 60 %, no restart stall > 10 s, nobody leaves the stadium) |
 
 Runner safety: a test passes only if it reaches its final `done()`, makes ≥ 1 assertion and
 no assertion fails; the PowerShell wrapper also fails the run on any `SCRIPT ERROR`.
@@ -32,9 +36,26 @@ Event counts from representative runs (bot is deliberately simple — no skill m
 | 1v1 Attack | 10 rounds | exactly 10 outcomes; bot wins 1–2/10 (defender tackles, interceptions, saves, misses) |
 All three: **0 script errors, 0 timeouts** (smoke_all.ps1 exit code 0).
 
+## 3b. Match simulation (AI vs AI, headless)
+- Full match soak (`--scene=match --bot --half-seconds=40`): kick-off → half-time → second half → full-time,
+  stats overlay, **0 script errors**.
+- `diag_match.gd`, 180 s per run, seeds 11 / 1 / 2 (after the final pass-lane fix):
+  pass completion per team 75 % / 75 %, 100 % / 20 %, 73 % / 73 %; 3–8 shots per run; longest dead-ball
+  spell 4.4–5.0 s; ~0.6 ms per 11v11 simulation tick.
+- Bug found by the diagnostic and fixed: an opponent standing *in* the passing lane was rated "safe"
+  (he only had his reaction time to beat) → passes intercepted within 0.2 s. Now any opponent within leg
+  reach of the lane blocks it. Completion rose from ~50 % to ~75 %.
+- Bug found by the clock test: `start_second_half()` did not roll new stoppage time → fixed.
+- Clock ran while waiting for a kick-off (seen in a human-mode capture: 01:09 before kick-off) → fixed + tested.
+
 ## 4. Visual inspection (rendered captures in `tests/output/`, git-ignored)
 Reviewed: main menu (live stadium, idle players, UI), free training (goal announcement,
-keeper dive), shooting challenge (timer, HUD), 1v1. Issues found and fixed during review:
+keeper dive), shooting challenge (timer, HUD), 1v1; Phase 2: exhibition setup, key-binding screen,
+settings, 11v11 kick-off (human mode), corner, free kick with wall, penalty. Issues found and fixed during review:
+- Free-kick wall and corner shapes formed late (players still walking when the kick was ready) →
+  set-piece shape players are now placed when the restart is ready, hidden by a 0.4 s broadcast cut.
+- Main-menu info card overlapped the new overlay panels → hidden while an overlay is open.
+- Controls panel text overflowed → widened, labels shortened.
 - Goal-mouth wear rendered as brown blotches → reduced and smoothed.
 - Near-stand shadow covered a third of the pitch → sun moved behind the main stand, higher.
 - Broadcast camera too close / in front of the boards → pulled back and lowered.
@@ -49,9 +70,10 @@ keeper dive), shooting challenge (timer, HUD), 1v1. Issues found and fixed durin
   2.9 ms; lofted 0.76 ms; driven shot 0.38 ms; curled shot 1.0 ms.
 
 ## 6. Not tested (honest gaps)
-- **No human playtesting yet** of input feel (keyboard or gamepad). All gameplay verification
-  is automated (unit tests, bot soaks, screenshots). Gamepad mappings are configured but
-  were not exercised with a physical controller.
+- **No human playtesting yet** of input feel or of a full match played by a person (keyboard or
+  gamepad). All gameplay verification is automated (unit tests, AI soaks, screenshots). Gamepad
+  mappings and pad rebinding were not exercised with a physical controller.
+- The rebinding screen was rendered and its logic unit-tested, but not clicked through by a person.
 - Fullscreen toggle, V-Sync toggle and quality presets were not visually verified after switching
   (code paths run without errors at start-up; settings persist).
 - Audio was synthesised and played without errors, but not listened to by a human.
@@ -65,5 +87,7 @@ keeper dive), shooting challenge (timer, HUD), 1v1. Issues found and fixed durin
 | 2 | Exit-time "ObjectDB instances leaked" warnings in test runs (SimContext ↔ player reference cycle in teardown) | Low (tests only) | add `SimContext.dispose()` |
 | 3 | One ~50 ms first-time hitch observed | Low | warm up fonts/materials during the fade-in |
 | 4 | Player bodies are primitive meshes with procedural animation; no faces beyond eyes/nose/hair | High (visual target) | Phase 2 rigged CC0 characters |
-| 5 | No headers/volleys as distinct techniques; high balls can only be controlled when they drop | Medium | Phase 2 |
+| 5 | AI teams pass far less often than real teams (~30 passes per 13 game-minutes) and dribble more; few shots | Medium | tune pass baseline / support positions with playtesting |
+| 7 | Laws not implemented: handball, back-pass, keeper 6-second, double touch, throw-in directly into goal, substitutions, injuries | Medium | later phase |
+| 8 | Set-piece shapes are snapped into place (hidden by a cut) rather than walked into | Low | presentation choice |
 | 6 | 1v1 drill difficulty against humans unknown (bot wins 1–2/10) | Medium | playtest + tune defender stand-off and tackle rates |

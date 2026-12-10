@@ -1,57 +1,59 @@
 # FOOTBALL 27 — Development Progress
 
-Updated 2026-12-10 · Version 0.1.0 · Phase 1 complete (training build)
+Updated 2026-12-10 · Version 0.1.0 · Phase 2 (core match engine) complete — not yet human-playtested
 
-Legend: ✅ complete & verified · 🟡 partial · ⬜ not started
+Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 partial · ⬜ not started
 
 ## Platform & tooling
-- ✅ Godot 4.7.2 stable installed (official build), project runs natively on Windows
-- ✅ Git repository with checkpoints; `.gitattributes` / `.gitignore`
-- ✅ Headless unit-test runner (28 tests), soak + screenshot tooling, perf + bench tools, timeouts
-- ⬜ Windows export preset / packaged build (needs export templates download — Phase 7)
+- ✅ Godot 4.7.2 stable, native Windows; Git + GitHub (`origin/main`)
+- ✅ Headless unit-test runner (45 tests), drill soaks + screenshots, match diagnostic (`tests/diag_match.gd`)
+- ⬜ Windows export preset / packaged build (needs export templates download)
 
-## Simulation
-- ✅ Ball physics: drag crisis, Magnus, spin decay, grass bounce, skid→roll, rolling resistance
-- ✅ Goal frame, nets, boards collisions; player body deflections
-- ✅ Inverse solvers: ground pass, lofted pass, driven and curled shots
-- ✅ Possession, first touch, dribble touches, interception of loose touches
-- ✅ Player locomotion (attributes, momentum, stamina), kick wind-up/contact, tackles, stumbles
-- ✅ Kick planning: receiver selection, lead/through passes, shot aim, attribute-based error
-- ✅ Deterministic seeded simulation, cached ball prediction + intercept queries
-- 🟡 Goalkeeping: positioning, dives, catches/parries, rushing, distribution ✅ — balance too strong (see TESTING_REPORT)
-- ⬜ Headers, volleys technique, shielding, skill moves, slide tackles
-- ⬜ Fouls, offside, restarts, match clock
+## Ball physics
+- ✅ FIFA size-5 ball (0.11 m radius, 0.43 kg), gravity, quadratic drag with drag crisis, Magnus lift, spin decay
+- ✅ Grass bounce with restitution + friction, skid → roll transition, rolling resistance (matches 1-D model ±2 %)
+- ✅ Posts, crossbar, nets, side netting, advertising boards; player body deflections (recorded as touches)
+- ✅ Spin / curl / topspin / backspin; lofted, driven, chipped and curled trajectories via inverse solvers
+- ✅ Tunnelling-safe: 360 Hz sub-steps (≤ 0.13 m per step at 45 m/s, below the 0.34 m ball+post diameter) — tested
+- ✅ Foot–ball relationship: planted-foot strike positioning, wind-up → contact frame, touch-based dribbling (ball leaves the foot)
+
+## Player controls (keyboard + gamepad, fully rebindable)
+- ✅ Walk (Ctrl / LS click), jog, sprint; acceleration, deceleration, turning momentum; stamina affects speed, acceleration and kick accuracy
+- ✅ Dribbling with touch length by speed; first touch on the ground and chest/thigh control of dropping balls
+- ✅ Short pass, lofted pass, through ball, cross (lob from wide in the final third)
+- ✅ Shot, finesse shot, chip shot; power by hold time
+- ✅ Headers (jump timing, heading attribute) and volleys via the aerial kick buffer
+- ✅ Standing tackle, slide tackle (wins the ball or fouls by geometry), player switching (manual + auto on receive)
+- ✅ Key-binding screen (keyboard + pad buttons/sticks/triggers, conflict swap, reset, saved)
+
+## Match system
+- ✅ 11 v 11 (4-3-3 / 4-4-2) and 5-a-side (2-1-1); 6 fictional generated clubs
+- ✅ Kick-off with legal positions, goals, own goals, score, scoreboard
+- ✅ Match clock (configurable 4–90 real minutes), stoppage time, half-time (teams change ends), full-time, stats screens
+- ✅ Throw-ins, corners, goal kicks, direct/indirect free kicks with wall at 9.15 m, penalties
+- ✅ Fouls (careless / reckless / excessive) from tackles and slides, advantage, yellow & red cards, second yellow, DOGSO red, sent-off players leave
+- ✅ Offside (snapshot at the pass, called on involvement, exempt from throw-ins / goal kicks / corners)
+- ✅ Correct restart spots and legal positioning (set-piece shapes snapped with a brief broadcast cut)
+- ⬜ Handball, back-pass rule, keeper 6-second rule, double touch, substitutions, injuries, extra time / shoot-outs
 
 ## AI
-- ✅ Support teammate (runs, receiving, shooting, passing choices)
-- ✅ Defender (goal-side jockey, engage + tackle, interceptions, clearances)
-- ✅ Goalkeeper (above)
-- ✅ AttackerBot for automated testing
-- 🟡 Formation system (4-3-3, 4-4-2) implemented + tested, not yet driving a full team
-- ⬜ Team brain for 11v11 (phases, pressing, marking, offside line)
+- ✅ TeamBrain (10 Hz): chaser, presser, cover, man-marking, offside line, formation block shifting with the ball
+- ✅ Outfield AI: support runs, interception-margin pass choice, through/lofted balls, crosses, xG-based shooting, clearances, headers, slide tackles, set-piece taking
+- ✅ Goalkeeper: positioning, dives, catches/parries, rushing, goal kicks, penalty guessing
+- 🟡 Balance: AI completes ~70–80 % of passes but passes much less often than real teams and dribbles more; few shots
 
 ## Presentation
-- ✅ Procedural stadium: pitch shader with all markings, goals + nets, LED boards, 4 stands with
-  animated crowd that celebrates, roofs, floodlights, corner flags, sky, shadows, SSAO, glow
-- ✅ Cameras: Broadcast (3 distances) and Pro; shake on goals/woodwork; toggle with V
-- ✅ HUD: drill card, stats, timer, announcements, toasts, player card, stamina, power meter,
-  radar, controls panel (toggle H)
-- ✅ Main menu over live 3D scene, Controls screen, Settings (display mode, V-Sync, quality,
-  camera, distance, difficulty, volumes, help panel — all functional and saved), Pause menu,
-  results screens with personal bests
-- ✅ Procedural audio: kicks, bounces, post, net, whistles, crowd bed/cheer/groan, UI sounds
-- 🟡 Player visuals: procedural primitive humanoids, kits, numbers, skin/hair variety,
-  procedural animation set (run, kick, tackle, dive, hold, throw, keeper stance) — not AAA quality
-- ⬜ Rigged characters, faces, kit textures, replays, commentary, night/weather
+- ✅ Procedural stadium, cameras, HUD (scoreboard, restart banner, radar for 22, player card, stamina, live controls panel)
+- ✅ Main menu: Exhibition Match setup (clubs, format, formations, length, play/watch), training modes, Controls → Customise, Settings
+- ✅ Pause menu with controls rebinding; half-time / full-time stats overlays
+- 🟡 Player visuals: procedural primitive humanoids with slide/header poses — not AAA quality (Phase 3)
+- ⬜ Rigged characters, faces, replays, commentary, weather
 
 ## Modes
-- ✅ Training Ground (free play, stats, player switching, ball reset)
-- ✅ Shooting Challenge (60 s, top-corner bonus, personal best)
-- ✅ 1v1 Attack (10 attempts, personal best)
-- ⬜ Exhibition 11v11, set-piece training, season/career
+- ✅ Exhibition match (play or watch), Training Ground, Shooting Challenge, 1v1 Attack
+- ⬜ Set-piece training, season/career
 
-## Next actions (Phase 2 → see DEVELOPMENT_PLAN.md)
-1. Human playtest with keyboard and a gamepad; tune keeper save rate and 1v1 balance.
-2. Rigged CC0 humanoid + skeletal animation behind the `PlayerModel` interface.
-3. Headers/volleys/chest control, skill moves.
-4. Start `MatchSession` + `TeamBrain` for 11v11.
+## Next actions
+1. Phase 3: realistic rigged characters + skeletal animation.
+2. Human playtest with keyboard and gamepad; tune pass frequency, shot volume, keeper save rate.
+3. Missing laws listed above.

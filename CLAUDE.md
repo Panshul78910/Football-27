@@ -31,8 +31,11 @@ Original 3D football simulation, native Windows, **Godot 4.7.2 stable + GDScript
 .\tools\run_godot.ps1 -Timeout 90 -- -- --scene=training --drill=shooting --bot --capture=tests/output/shot.png --capture-frames=330   # screenshot
 .\tools\smoke_all.ps1                                   # all drills soak + screenshots
 ```
-User args after the second `--`: `--scene=menu|training --drill=free|shooting|1v1 --bot
---capture=PATH --capture-frames=N --quit-frames=N --log-events` (see `scripts/autoload/debug_capture.gd`).
+User args after the second `--`: `--scene=menu|training|match --drill=free|shooting|1v1 --bot
+--capture=PATH --capture-frames=N --quit-frames=N --log-events --format=11v11|5v5 --half-seconds=N
+--force-restart=corner|freekick|penalty|throwin --menu-panel=match|bindings|controls|settings`
+(see `scripts/autoload/debug_capture.gd`).
+AI match diagnostic: `.\tools\run_godot.ps1 -Timeout 400 -- --headless -s res://tests/diag_match.gd -- --seconds=180 --seed=11`.
 `--fixed-fps 120` makes headless runs deterministic-rate and faster than real time.
 
 ## Architecture (details in TECHNICAL_ARCHITECTURE.md)
@@ -42,7 +45,10 @@ User args after the second `--`: `--scene=menu|training --drill=free|shooting|1v
   `KickPlanner` (intent → trajectory + error), `KickSolver` (inverse trajectory solvers).
 - `scripts/player/` `FootballPlayer` (locomotion + action state machine), `PlayerModel` (visual only).
 - `scripts/ai/` controllers implement `PlayerController.update(p, ctx, dt)` and only write intents.
-- Presentation (`training/`, `ui/`, `world/`, `camera/`) listens to `SimContext.events`.
+- `scripts/match/` `MatchRules` (laws + restart state machine, gates possession), `MatchFactory`,
+  `MatchSession`. `scripts/ai/team_brain.gd` decides team roles; `OutfieldAI` acts on them.
+- Presentation (`training/`, `ui/`, `world/`, `camera/`) listens to `SimContext.events` / rules signals.
+- Rule tests: build with `MatchFactory`, set `controller = null` for determinism, `rules._begin_play()` to force play.
 - Core classes must not reference autoloads (`GameSettings`, `AudioBank`, …); pass values in.
 
 ## Conventions

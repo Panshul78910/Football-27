@@ -2,15 +2,21 @@ class_name FootballPlayer
 extends Node3D
 ## A footballer: kinematic locomotion with attribute-driven acceleration, top
 ## speed, turning and stamina; action state machine (kick wind-up / contact,
-## tackle, goalkeeper dive, hold, stumble). Decision making lives in a
-## PlayerController; presentation in PlayerModel.
+## standing / slide tackle, header, goalkeeper dive, hold, throw, stumble).
+## Decision making lives in a PlayerController; presentation in PlayerModel.
 
 enum Role { OUTFIELD, GOALKEEPER }
-enum Action { NONE, KICK, TACKLE, DIVE, GETUP, STUMBLE, THROW }
+enum Action { NONE, KICK, TACKLE, DIVE, GETUP, STUMBLE, THROW, SLIDE, HEADER }
 
 const KICK_REACH := 1.3
 const KICK_REACH_HOLDER := 2.1
 const BUFFER_TIME := 0.45
+const AERIAL_BUFFER_TIME := 0.9
+const WALK_SPEED := 1.9
+## Distance from the body centre to the ball at the moment of a planted-foot strike.
+const STRIKE_OFFSET := 0.55
+const HEAD_HEIGHT := 1.72
+const SLIDE_TIME := 0.62
 
 var role: Role = Role.OUTFIELD
 var team_id := 0
@@ -37,6 +43,9 @@ var body_segment: BallWorld.Segment
 # --- intents (written by the controller every tick)
 var move_intent := Vector3.ZERO
 var sprint_intent := false
+var walk_intent := false
+## Set-piece taker / restricted player: may turn and kick but not move.
+var hold_position := false
 var look_target := Vector3.ZERO
 var has_look_target := false
 
@@ -57,6 +66,16 @@ var dive_height := 0.0
 var dive_side := 1.0
 var tackle_resolved := false
 var distance_run := 0.0
+var slide_dir := Vector3.ZERO
+var slide_resolved := false
+var jump_offset := 0.0       # current header jump height (model + head position)
+# Match bookkeeping
+var formation_slot := -1
+var yellow_cards := 0
+var sent_off := false
+## Target written by MatchRules during dead-ball situations.
+var set_piece_target := Vector3.ZERO
+var has_set_piece_target := false
 
 var model: PlayerModel = null
 
@@ -88,7 +107,8 @@ func control_point() -> Vector3:
 
 func can_control_ball() -> bool:
 	return kick_ignore_time <= 0.0 and action != Action.DIVE and action != Action.GETUP \
-		and action != Action.STUMBLE and action != Action.THROW
+		and action != Action.STUMBLE and action != Action.THROW and action != Action.SLIDE \
+		and action != Action.HEADER
 
 
 func is_busy() -> bool:
@@ -97,6 +117,14 @@ func is_busy() -> bool:
 
 func is_diving() -> bool:
 	return action == Action.DIVE or action == Action.GETUP
+
+
+func is_grounded_action() -> bool:
+	return action == Action.SLIDE or action == Action.DIVE or action == Action.GETUP
+
+
+func head_position() -> Vector3:
+	return position + facing * 0.08 + Vector3(0, HEAD_HEIGHT + jump_offset, 0)
 
 
 func is_sprinting() -> bool:
@@ -138,7 +166,8 @@ func hand_position() -> Vector3:
 # ---------------------------------------------------------------- commands
 func request_kick(req: KickRequest) -> void:
 	buffered_kick = req
-	buffer_left = BUFFER_TIME
+	var aerial := ctx != null and ctx.ball.held_by == null and ctx.ball.state.position.y > 1.0
+	buffer_left = AERIAL_BUFFER_TIME if aerial else BUFFER_TIME
 	_try_start_buffered_kick()
 
 
@@ -149,6 +178,20 @@ func start_tackle() -> void:
 	action_time = 0.0
 	action_duration = 0.45
 	tackle_resolved = false
+
+
+## Slide tackle along the facing direction. Wins the ball if the sliding foot
+## reaches it first; taking the opponent's legs first is a foul.
+func start_slide() -> void:
+	if is_busy() or kick_ignore_time > 0.0 or is_holding_ball_in_hands() or hold_position:
+		return
+	action = Action.SLIDE
+	action_time = 0.0
+	action_duration = SLIDE_TIME
+	slide_resolved = false
+	var spd := velocity.length()
+	slide_dir = facing
+	velocity = slide_dir * clampf(spd + 1.8, 5.0, 9.5)
 
 
 func start_dive(target: Vector3, duration: float) -> void:
@@ -180,6 +223,8 @@ func start_throw(req: KickRequest) -> void:
 
 
 func stumble(duration: float) -> void:
+	if action == Action.SLIDE or action == Action.DIVE:
+		return
 	action = Action.STUMBLE
 	action_time = 0.0
 	action_duration = duration
@@ -214,12 +259,25 @@ func integrate(dt: float) -> void:
 	if action == Action.GETUP:
 		velocity = velocity.move_toward(Vector3.ZERO, 20.0 * dt)
 		position += velocity * dt
+		_clamp_to_arena()
+		return
+	if action == Action.SLIDE:
+		velocity = velocity.move_toward(Vector3.ZERO, 9.0 * dt)
+		position += velocity * dt
+		_clamp_to_arena()
+		distance_run += velocity.length() * dt
 		return
 
 	var a := attributes
 	var top := a.sprint_speed() if sprint_intent else a.jog_speed()
+	if walk_intent and not sprint_intent:
+		top = WALK_SPEED
+	# Fatigue: tired players are slower and accelerate less.
+	var fatigue := clampf(stamina / 0.35, 0.0, 1.0)
 	if sprint_intent:
-		top *= lerpf(0.82, 1.0, clampf(stamina / 0.35, 0.0, 1.0))
+		top *= lerpf(0.82, 1.0, fatigue)
+	else:
+		top *= lerpf(0.92, 1.0, fatigue)
 	if has_ball():
 		top *= 0.93
 	match action:
@@ -227,8 +285,10 @@ func integrate(dt: float) -> void:
 			top *= 0.45
 		Action.STUMBLE:
 			top *= 0.15
-		Action.THROW:
-			top = 0.0
+		Action.THROW, Action.HEADER:
+			top = 0.0 if action == Action.THROW else top * 0.5
+	if hold_position:
+		top = 0.0
 	if is_holding_ball_in_hands():
 		top = minf(top, a.jog_speed() * 0.6)
 	var intent := move_intent.limit_length(1.0)
@@ -246,7 +306,17 @@ func integrate(dt: float) -> void:
 			top = maxf(top, minf(a.sprint_speed() * 0.93, bspeed + 1.5))
 			intent = intent.normalized()
 	var desired := intent * top
-	var accel := a.accel_rate()
+	var accel := a.accel_rate() * lerpf(0.8, 1.0, fatigue)
+	# Planted-foot strike: step in so the kicking foot actually meets the ball.
+	if action == Action.KICK and not kick_done and ctx != null and ctx.ball.held_by == null:
+		var to_b := ctx.ball.state.position - position
+		to_b.y = 0.0
+		var dist_b := to_b.length()
+		var remaining := maxf(kick_contact_time - action_time, dt)
+		if dist_b > STRIKE_OFFSET:
+			var need := (dist_b - STRIKE_OFFSET) / remaining
+			desired = to_b / dist_b * minf(need, a.sprint_speed())
+			accel = 40.0
 	if desired.length() < velocity.length() - 0.05:
 		accel = 11.0
 	# Sharp turns at speed: plant and re-accelerate (momentum).
@@ -259,10 +329,7 @@ func integrate(dt: float) -> void:
 	position += velocity * dt
 	position.y = 0.0
 	distance_run += velocity.length() * dt
-	var lim_x := FieldDims.HALF_LENGTH + FieldDims.BOARD_OFFSET - 0.6
-	var lim_z := FieldDims.HALF_WIDTH + FieldDims.BOARD_OFFSET - 0.6
-	position.x = clampf(position.x, -lim_x, lim_x)
-	position.z = clampf(position.z, -lim_z, lim_z)
+	_clamp_to_arena()
 
 	# Stamina
 	var spd := velocity.length()
@@ -273,6 +340,14 @@ func integrate(dt: float) -> void:
 	stamina = clampf(stamina, 0.0, 1.0)
 
 	_update_facing(dt)
+
+
+func _clamp_to_arena() -> void:
+	var lim_x := FieldDims.HALF_LENGTH + FieldDims.BOARD_OFFSET - 0.6
+	var lim_z := FieldDims.HALF_WIDTH + FieldDims.BOARD_OFFSET - 0.6
+	position.x = clampf(position.x, -lim_x, lim_x)
+	position.z = clampf(position.z, -lim_z, lim_z)
+	position.y = 0.0
 
 
 func _update_facing(dt: float) -> void:
@@ -308,6 +383,14 @@ func _try_start_buffered_kick() -> void:
 		start_throw(buffered_kick)
 		buffered_kick = null
 		return
+	if _header_possible():
+		action = Action.HEADER
+		action_time = 0.0
+		action_duration = 0.62
+		kick_req = buffered_kick
+		kick_done = false
+		buffered_kick = null
+		return
 	if _ball_in_reach(0.35):
 		action = Action.KICK
 		action_time = 0.0
@@ -316,6 +399,18 @@ func _try_start_buffered_kick() -> void:
 		kick_contact_time = 0.08 + 0.07 * kick_req.power
 		action_duration = kick_contact_time + 0.28
 		buffered_kick = null
+
+
+## Ball high enough for a header and close enough to reach with a jump.
+func _header_possible() -> bool:
+	if ctx == null or ctx.ball.held_by != null or role == Role.GOALKEEPER and can_use_hands(ctx.ball.state.position):
+		return false
+	var b := ctx.ball.state.position
+	var v := ctx.ball.state.velocity
+	# Where will the ball be in ~0.25 s (time to leave the ground)?
+	var lead := b + v * 0.25
+	var horiz := Vector2(lead.x - position.x, lead.z - position.z).length()
+	return b.y > 1.2 and lead.y > 1.0 and lead.y < HEAD_HEIGHT + 0.75 and horiz < 1.6
 
 
 func _ball_in_reach(extra: float = 0.0) -> bool:
@@ -346,6 +441,27 @@ func _update_action(dt: float) -> void:
 					_execute_kick(kick_req)
 			if action_time >= action_duration:
 				action = Action.NONE
+		Action.HEADER:
+			# Jump: 0.62 s air time, peak ~0.25-0.55 m depending on heading ability.
+			var peak := 0.25 + PlayerAttributes.n(attributes.heading) * 0.3
+			jump_offset = peak * sin(clampf(action_time / 0.5, 0.0, 1.0) * PI)
+			if not kick_done and ctx.ball.held_by == null:
+				var hp := head_position()
+				if ctx.ball.state.position.distance_to(hp) < 0.45 + BallPhysics.RADIUS:
+					kick_done = true
+					ctx.events.header.emit(self)
+					_execute_kick(kick_req)
+			if action_time >= action_duration:
+				jump_offset = 0.0
+				action = Action.NONE
+		Action.SLIDE:
+			if not slide_resolved:
+				_resolve_slide()
+			if action_time >= action_duration:
+				action = Action.GETUP
+				action_time = 0.0
+				action_duration = 0.55
+				slide_resolved = true
 		Action.TACKLE:
 			if not tackle_resolved and action_time >= 0.14:
 				tackle_resolved = true
@@ -364,9 +480,10 @@ func _update_action(dt: float) -> void:
 
 func _execute_kick(req: KickRequest) -> void:
 	var res := KickPlanner.plan(self, req, ctx)
+	ctx.pass_receiver = req.target_player
 	var was_holder := has_ball()
 	ctx.ball.kick(res.velocity, res.spin, self)
-	kick_ignore_time = 0.9 if action == Action.THROW else 0.28
+	kick_ignore_time = 0.9 if action == Action.THROW else (0.35 if action == Action.HEADER else 0.28)
 	if was_holder or ctx.possession.holder == self:
 		ctx.possession.force_holder(null)
 	ctx.possession.last_touch = self
@@ -382,6 +499,7 @@ func _resolve_tackle() -> void:
 	var in_front := dist < 0.1 or facing.dot(to_ball / maxf(dist, 0.01)) > 0.15
 	if dist > 1.7 or not in_front or b.y > 0.9:
 		ctx.events.tackle.emit(self, holder, false)
+		_maybe_foul_on(holder, 0.35)
 		stumble(0.5)
 		return
 	var chance := 0.75
@@ -402,7 +520,63 @@ func _resolve_tackle() -> void:
 		ctx.events.tackle.emit(self, holder, true)
 	else:
 		ctx.events.tackle.emit(self, holder, false)
+		_maybe_foul_on(holder, 0.25)
 		stumble(0.6)
+
+
+## A missed standing tackle that catches the carrier is a foul (more likely and
+## more serious from behind).
+func _maybe_foul_on(victim: FootballPlayer, base_chance: float) -> void:
+	if victim == null or victim.team_id == team_id:
+		return
+	var d := victim.position - position
+	d.y = 0.0
+	if d.length() > 1.25:
+		return
+	var from_behind := victim.facing.dot(-d.normalized()) < -0.3
+	var chance := base_chance + (0.35 if from_behind else 0.0) - PlayerAttributes.n(attributes.tackling) * 0.2
+	if ctx.rng.randf() < chance:
+		var severity := 1 if from_behind and ctx.rng.randf() < 0.5 else 0
+		victim.stumble(0.8)
+		ctx.events.foul.emit(self, victim, severity)
+
+
+func _resolve_slide() -> void:
+	var foot := position + slide_dir * 0.85
+	var b := ctx.ball.state.position
+	var ball_d := Vector2(b.x - foot.x, b.z - foot.z).length()
+	if ctx.ball.held_by == null and b.y < 0.6 and ball_d < 0.75:
+		slide_resolved = true
+		var holder := ctx.possession.holder
+		var poke := slide_dir * ctx.rng.randf_range(5.0, 9.0) + slide_dir.cross(Vector3.UP) * ctx.rng.randfn(0.0, 2.0)
+		ctx.ball.nudge(poke, BallPhysics.rolling_spin(poke))
+		ctx.possession.last_touch = self
+		if holder != null and holder != self:
+			ctx.possession.force_holder(null)
+			holder.stumble(0.7)
+		ctx.events.slide_tackle.emit(self, true)
+		ctx.events.tackle.emit(self, holder, true)
+		return
+	# Legs before ball: foul on any opponent caught by the slide.
+	for q in ctx.opponents_of(self):
+		if q.is_grounded_action():
+			continue
+		var d := Vector2(q.position.x - foot.x, q.position.z - foot.z).length()
+		if d < 0.7:
+			slide_resolved = true
+			var from_behind := q.facing.dot(slide_dir) > 0.5
+			var speed := velocity.length()
+			var severity := 0
+			if from_behind:
+				severity = 2 if speed > 8.0 and ctx.rng.randf() < 0.35 else 1
+			elif speed > 7.5 and ctx.rng.randf() < 0.4:
+				severity = 1
+			q.stumble(1.1)
+			if ctx.possession.holder == q:
+				ctx.possession.force_holder(null)
+			ctx.events.slide_tackle.emit(self, false)
+			ctx.events.foul.emit(self, q, severity)
+			return
 
 
 func post_ball_update(dt: float) -> void:

@@ -1,6 +1,8 @@
 extends Node
 ## Command-line automation for testing (user args after `--`):
-##   --scene=menu|training      start directly in a scene
+##   --scene=menu|training|match  start directly in a scene
+##   --format=11v11|5v5         match format for --scene=match
+##   --half-seconds=S           real seconds per half for --scene=match
 ##   --drill=free|shooting|1v1  drill for --scene=training
 ##   --bot                      the user's player is driven by AttackerBot
 ##   --capture=PATH             save a PNG of the viewport, then quit
@@ -32,6 +34,10 @@ func _ready() -> void:
 	if args.get("scene", "") == "training":
 		SceneRouter.drill_id = args.get("drill", "free")
 		get_tree().change_scene_to_file.call_deferred(SceneRouter.TRAINING)
+	elif args.get("scene", "") == "match":
+		SceneRouter.match_config["format"] = args.get("format", "11v11")
+		SceneRouter.match_config["half_seconds"] = float(args.get("half-seconds", "300"))
+		get_tree().change_scene_to_file.call_deferred(SceneRouter.MATCH)
 
 
 func log_event(text: String) -> void:

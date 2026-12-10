@@ -4,9 +4,12 @@ extends CanvasLayer
 
 signal restart_requested
 
+var restart_label := "RESTART DRILL"
+
 var _root: Control
 var _menu: VBoxContainer
 var _settings: SettingsPanel
+var _bindings: KeyBindingsPanel
 var _resume: Button
 
 
@@ -32,10 +35,14 @@ func _ready() -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_menu.add_child(t)
 	_resume = _button("RESUME", close)
-	_button("RESTART DRILL", func() -> void:
+	_button(restart_label, func() -> void:
 		close()
 		restart_requested.emit())
 	_button("SETTINGS", _open_settings)
+	_button("CONTROLS", func() -> void:
+		_menu.visible = false
+		_bindings.visible = true
+		_bindings.focus_first())
 	_button("MAIN MENU", func() -> void: SceneRouter.goto_menu())
 	_settings = SettingsPanel.new()
 	_settings.visible = false
@@ -44,6 +51,13 @@ func _ready() -> void:
 		_menu.visible = true
 		_resume.grab_focus())
 	center.add_child(_settings)
+	_bindings = KeyBindingsPanel.new()
+	_bindings.visible = false
+	_bindings.closed.connect(func() -> void:
+		_bindings.visible = false
+		_menu.visible = true
+		_resume.grab_focus())
+	center.add_child(_bindings)
 	visible = false
 
 
@@ -69,6 +83,7 @@ func open() -> void:
 	visible = true
 	_menu.visible = true
 	_settings.visible = false
+	_bindings.visible = false
 	get_tree().paused = true
 	_resume.grab_focus()
 
@@ -80,7 +95,10 @@ func close() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("pause"):
-		if _settings.visible:
+		if _bindings.visible:
+			if not _bindings.is_listening():
+				_bindings.closed.emit()
+		elif _settings.visible:
 			_settings.closed.emit()
 		else:
 			close()

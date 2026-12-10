@@ -509,8 +509,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.toast("BALL RESET")
 	elif event.is_action_pressed("switch_player") and teammate != null:
 		_switch_player()
-	elif event.is_action_pressed("tackle") and not human.has_ball():
-		human.start_tackle()
 
 
 func _switch_player() -> void:

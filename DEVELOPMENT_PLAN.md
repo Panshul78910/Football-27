@@ -12,29 +12,23 @@ Ball physics, inverse kick solvers, possession/dribbling/first touch, player loc
 actions, goalkeeper/support/defender AI, procedural stadium, broadcast/pro cameras, HUD,
 menus, settings, pause, procedural audio, three drills, 28 unit tests, soak + capture tooling.
 
-## Phase 2 — Feel & visual fidelity (next)
-1. Human playtesting pass with keyboard + gamepad; tune touch weights, turn rates, power curves,
-   keeper difficulty curve (target: Professional keeper saves ~65–70 % of on-target shots).
-2. Replace primitive players with a rigged CC0 humanoid (glTF) + skeletal animation
-   (locomotion blend space, kicks by power/foot, keeper dives, celebrations); kit/number textures,
-   several face/hair variations. Keep `PlayerModel.animate()` as the interface.
-3. Headers and volleys (aerial contest, timing window), chest/thigh control, shielding,
-   2–3 skill moves, slide tackle.
-4. Ball trail/impact particles, grass kick-up, net deformation (vertex shader driven by hits).
-5. Fix test-teardown reference cycle (`SimContext.dispose()`).
+## Phase 2 — Core match engine ✅ (2026-12-10)
+Built incrementally: one player + ball (techniques: header, slide, chip, cross, volley, aerial
+control) → 5-a-side → 11v11. `MatchRules` (clock, halves, every restart, offside, fouls,
+advantage, cards, penalties, DOGSO), `TeamBrain` + `OutfieldAI`, `MatchSession`, exhibition
+setup screen, configurable keyboard + gamepad bindings, 45 unit tests. Not yet human-playtested.
 
-## Phase 3 — 11v11 exhibition match
-1. `MatchSession` + kick-off flow, two `TeamData` squads, formation selection (4-3-3 / 4-4-2).
-2. `TeamBrain` per side: phases (build-up, attack, defensive block, transition), pressing
-   triggers, marking, offside line, support triangles; role behaviours per formation slot.
-3. Automatic + manual player switching, human team-mate AI runs.
-4. `MatchRules`: clock and halves, throw-ins, corners, goal kicks, offside, basic fouls.
-5. Match HUD (scoreboard, clock, radar for 22), half-time/full-time screens, match stats.
-6. Performance target: 60 fps at High on the Arc 140V with 22 players.
+## Phase 3 — Realistic characters & animation (next)
+Rigged humanoid pipeline (Blender → glTF/GLB → Godot), body/face customisation for hundreds of
+distinct players, PBR skin and kits with numbers/names, skeletal animation with blending and IK
+synchronised to gameplay contact frames, LODs, player inspection screen.
 
-## Phase 4 — Set pieces & rules depth
-Free kicks (wall, curl aim), penalties (keeper guessing), corners (delivery types), cards,
-advantage, injuries (light), substitutions.
+## Phase 4 — Feel, balance & rules depth
+1. Human playtesting with keyboard + gamepad; tune AI pass frequency, shot volume, keeper save rate
+   (target ~65–70 % of on-target shots), 1v1 balance.
+2. Missing laws: handball, back-pass, keeper 6-second rule, double touch, substitutions, injuries.
+3. Shielding, skill moves; ball trail/impact particles, net deformation.
+4. Fix test-teardown reference cycle (`SimContext.dispose()`).
 
 ## Phase 5 — Presentation
 Replays (deterministic re-sim from the input log), kick-off cinematics, night matches with
@@ -43,7 +37,7 @@ simple text commentary feed, photo mode.
 
 ## Phase 6 — Modes & persistence
 Season/league with fictional clubs, squad editor, kit creator, career-lite, save slots,
-key rebinding UI, accessibility options (colour-blind HUD palette, text size).
+accessibility options (colour-blind HUD palette, text size).
 
 ## Phase 7 — Release engineering
 Export presets (Windows x86_64), installer/zip, crash logging, performance profiling,
