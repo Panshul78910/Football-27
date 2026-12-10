@@ -65,6 +65,9 @@ func update(dt: float) -> void:
 			if p.team_id == holder.team_id or hd < 0.9 or d > hd - STEAL_MARGIN:
 				continue
 		d -= PlayerAttributes.n(p.attributes.strength) * 0.1
+		# Reading passes: defenders with good interceptions get to loose balls first.
+		if last_touch != null and last_touch.team_id != p.team_id:
+			d -= PlayerAttributes.n(p.attributes.interceptions) * 0.12
 		if d < best_d:
 			best_d = d
 			best = p

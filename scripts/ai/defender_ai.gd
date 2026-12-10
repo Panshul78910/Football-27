@@ -5,6 +5,8 @@ extends PlayerController
 ## attacker's touch is heavy). Wins loose balls and clears them.
 
 var aggression := 0.6
+## 0 rash .. 1 only well-judged tackles (never from behind).
+var judgement := 0.75
 var _tackle_cd := 0.0
 var _engage := 0.0
 var home := Vector3.ZERO
@@ -49,6 +51,12 @@ func update(p: FootballPlayer, ctx: SimContext, dt: float) -> void:
 			var loose := Vector2(b.x - cp.x, b.z - cp.z).length()
 			# A heavy touch (well beyond normal close control) invites the challenge.
 			var rate := aggression * 0.7 + (2.5 if loose > 1.3 else 0.0)
+			# Coming from behind the carrier: a good defender does not dive in.
+			var hv := holder.velocity
+			hv.y = 0.0
+			var behind := hv.length() > 1.5 and (p.position - holder.position).normalized().dot(hv.normalized()) < -0.4
+			if behind and ctx.rng.randf() < judgement:
+				rate = 0.0
 			if ctx.rng.randf() < rate * dt:
 				_engage = 0.7
 		return

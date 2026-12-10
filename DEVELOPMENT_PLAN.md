@@ -32,6 +32,14 @@ tunnel / dugouts, LED adverts, big screens, surroundings, pitch shader upgrade, 
 clear / cloudy / rain / fog, pre-match intro, pitch-level and aerial cameras.
 Remaining for later: rain affecting ball physics, crowd audio tied to reactions, low-quality capture checks.
 
+## Phase 4b — Football AI ✅ (2026-12-11)
+Team tactics (5 formations with attacking / defending shapes, mentality, possession / counter /
+direct, low / mid / high press, defensive line, score and clock adjustments), utility-based
+individual decisions with pitch control and an expected-threat value model, off-ball runs,
+marking, lane blocking, keeper sweeping / crosses / 1v1 / distribution, 5 difficulty levels that
+change decisions only, F3 debug overlay, seeded AI-vs-AI metrics harness and tests.
+Remaining: playtest-driven tuning, longer-run statistics (variance is still high per 10-minute sample).
+
 ## Phase 5 — Feel, balance & rules depth
 1. Human playtesting with keyboard + gamepad; tune AI pass frequency, shot volume, keeper save rate
    (target ~65–70 % of on-target shots), 1v1 balance.

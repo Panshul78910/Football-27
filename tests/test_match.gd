@@ -593,8 +593,9 @@ func test_full_11v11_ai_match_flows() -> void:
 
 
 func test_small_sided_ai_match_flows() -> void:
-	var r := _ai_match(true, 90.0, 12)
-	print("        5v5 90 s: %s" % r)
+	# 180 s: shorter samples are dominated by a couple of loose passes.
+	var r := _ai_match(true, 180.0, 12)
+	print("        5v5 180 s: %s" % r)
 	check(r["passes"] >= 6, "teams pass the ball")
 	check(r["completed"] >= r["passes"] * 0.45, "passes reach team-mates")
 	check(r["live"] > 0.6, "ball is in play most of the time")

@@ -124,6 +124,13 @@ static func _plan_header(kicker: FootballPlayer, req: KickRequest, ctx: SimConte
 	return res
 
 
+## True when the ball is on the side of the player's weaker foot.
+static func uses_weak_foot(kicker: FootballPlayer, ball_pos: Vector3) -> bool:
+	var right := kicker.facing.cross(Vector3.UP)   # player's right-hand side
+	var on_right := right.dot(ball_pos - kicker.position) >= 0.0
+	return on_right == kicker.attributes.left_footed
+
+
 static func plan(kicker: FootballPlayer, req: KickRequest, ctx: SimContext) -> KickSolver.Result:
 	var a := kicker.attributes
 	var from := ctx.ball.state.position
@@ -205,13 +212,15 @@ static func plan(kicker: FootballPlayer, req: KickRequest, ctx: SimContext) -> K
 			res = KickSolver.lofted(from, target2, angle, 10.0)
 			aim_dir = target2 - from
 			skill = a.long_passing
+			if kicker.role == FootballPlayer.Role.GOALKEEPER:
+				skill = a.gk_kicking
 		KickRequest.Kind.CROSS:
 			var ct := req.target_point if req.has_target_point else cross_target(kicker, ctx)
 			ct = FieldDims.clamp_to_pitch(ct, 0.5)
 			# Whipped delivery: flatter and faster with more power.
 			res = KickSolver.lofted(from, ct, deg_to_rad(lerpf(30.0, 19.0, req.power)), 5.0)
 			aim_dir = ct - from
-			skill = int((a.long_passing + a.curve) / 2.0)
+			skill = a.crossing
 		KickRequest.Kind.CHIP_SHOT:
 			var gt := shot_target(kicker, req, ctx)
 			# Land just over the line so the ball drops under the bar behind the keeper.
@@ -237,11 +246,12 @@ static func plan(kicker: FootballPlayer, req: KickRequest, ctx: SimContext) -> K
 				# positive side spin curls to the ball's left (-lateral)
 				side_spin = -toward_centre * lerpf(30.0, 55.0, PlayerAttributes.n(a.curve))
 				top = 4.0
-				skill = int((a.finishing + a.curve) / 2.0)
-			else:
-				skill = a.finishing
 			# Distance shots need enough pace to arrive (avoid loopy, unrealistic solutions).
 			var flat_d := Vector2(t.x - from.x, t.z - from.z).length()
+			if finesse:
+				skill = int((a.shot_skill(flat_d) + a.curve) / 2.0)
+			else:
+				skill = a.shot_skill(flat_d)
 			speed = maxf(speed, 11.0 + flat_d * 0.48)
 			res = KickSolver.driven(from, t, speed, side_spin, top)
 			aim_dir = t - from
@@ -268,7 +278,10 @@ static func plan(kicker: FootballPlayer, req: KickRequest, ctx: SimContext) -> K
 		sigma *= 1.0 + 1.2 * awk
 	sigma *= 1.0 + 1.5 * clampf((from.y - BallPhysics.RADIUS) / 0.6, 0.0, 1.0)
 	var opp_d := ctx.nearest_opponent_distance(kicker)
-	sigma *= 1.0 + 0.5 * clampf(1.0 - opp_d / 3.0, 0.0, 1.0)
+	sigma *= 1.0 + 0.5 * clampf(1.0 - opp_d / 3.0, 0.0, 1.0) * a.pressure_factor()
+	# Weaker foot: the foot on the ball's side strikes it.
+	if kicker.role == FootballPlayer.Role.OUTFIELD and req.kind != KickRequest.Kind.THROW and uses_weak_foot(kicker, from):
+		sigma *= a.weak_foot_factor()
 	if req.kind == KickRequest.Kind.KNOCK_ON:
 		sigma *= 0.6
 	# Fatigue costs precision.

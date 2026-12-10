@@ -168,8 +168,8 @@ func _separate_players() -> void:
 			var dist := d.length()
 			if dist < min_d and dist > 1e-4:
 				var push := d / dist * (min_d - dist)
-				var wa := PlayerAttributes.n(b.attributes.strength) + 0.5
-				var wb := PlayerAttributes.n(a.attributes.strength) + 0.5
+				var wa := b.attributes.contact_weight()
+				var wb := a.attributes.contact_weight()
 				var tot := wa + wb
 				a.position -= push * (wa / tot)
 				b.position += push * (wb / tot)

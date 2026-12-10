@@ -45,8 +45,8 @@ func _ready() -> void:
 	teams = [home, away]
 	human_team = -1 if DebugCapture.bot else int(config.get("human_team", 0))
 	var five := str(config.get("format", "11v11")) == "5v5"
-	var f_home := Formation.create("5v5" if five else str(config.get("formation", "4-3-3")))
-	var f_away := Formation.create("5v5" if five else str(config.get("away_formation", "4-4-2")))
+	var f_home := Formation.create("5v5" if five else str(DebugCapture.args.get("home-formation", config.get("formation", "4-3-3"))))
+	var f_away := Formation.create("5v5" if five else str(DebugCapture.args.get("away-formation", config.get("away_formation", "4-4-2"))))
 
 	var st_cfg := {
 		"stadium": config.get("stadium", StadiumStyle.IDS[clampi(GameSettings.stadium, 0, StadiumStyle.IDS.size() - 1)]),
@@ -64,8 +64,21 @@ func _ready() -> void:
 	add_child(ball)
 	ctx = SimContext.new(ball, _rng.randi())
 	rules = MatchRules.new(ctx, float(config.get("half_seconds", GameSettings.half_real_seconds())))
-	var scaled := 1 - human_team if human_team >= 0 else -1
-	brains = MatchFactory.build(ctx, rules, teams, [f_home, f_away] as Array[Formation], scaled, GameSettings.keeper_skill_scale())
+	# Difficulty = the computer team's decision quality; the user's AI
+	# teammates play at Professional level. Watching: both sides use it.
+	var level := GameSettings.difficulty
+	if DebugCapture.args.has("difficulty"):
+		var dv := str(DebugCapture.args["difficulty"])
+		level = AIProfile.NAMES.find(dv.capitalize()) if not dv.is_valid_int() else int(dv)
+		level = clampi(level, 0, 4)
+	var profiles: Array = [AIProfile.for_level(level), AIProfile.for_level(level)]
+	if human_team >= 0:
+		profiles[human_team] = AIProfile.for_level(2)
+	var tactics: Array = [
+		TeamTactics.preset(str(DebugCapture.args.get("home-tactics", config.get("tactics", "Balanced")))),
+		TeamTactics.preset(str(DebugCapture.args.get("away-tactics", config.get("away_tactics", "Balanced")))),
+	]
+	brains = MatchFactory.build(ctx, rules, teams, [f_home, f_away] as Array[Formation], -1, 1.0, profiles, tactics)
 	for p in ctx.players:
 		add_child(p)
 
@@ -77,6 +90,13 @@ func _ready() -> void:
 
 	hud = HUD.new()
 	add_child(hud)
+	var dbg := AIDebugOverlay.new()
+	dbg.name = "AIDebug"
+	dbg.ctx = ctx
+	dbg.difficulty_text = "%s (computer)" % AIProfile.NAMES[level]
+	add_child(dbg)
+	if DebugCapture.args.has("ai-debug"):
+		dbg.set_mode(clampi(int(str(DebugCapture.args["ai-debug"])), 0, 2) if str(DebugCapture.args["ai-debug"]).is_valid_int() else 1)
 	hud.minimap.ctx = ctx
 	hud.minimap.team_colors = [home.primary_color.lightened(0.15), away.primary_color.lightened(0.15)]
 	hud.setup_match(home.short_name, away.short_name, home.primary_color, away.primary_color)
@@ -387,7 +407,10 @@ func _on_sent_off(p: Node3D) -> void:
 			if sub == human:
 				_switch_to_best()
 			sub.role = FootballPlayer.Role.GOALKEEPER
-			sub.controller = KeeperAI.new()
+			var kai := KeeperAI.new()
+			kai.brain = brains[fp.team_id]
+			kai.profile = brains[fp.team_id].profile
+			sub.controller = kai
 	if fp == human:
 		human = null
 		var next := _best_player_near(human_team, ball.ground_position())

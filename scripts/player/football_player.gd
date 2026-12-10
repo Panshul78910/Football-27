@@ -76,6 +76,10 @@ var slide_resolved := false
 var jump_offset := 0.0       # current header jump height (model + head position)
 # Match bookkeeping
 var formation_slot := -1
+## AI debug info (written by controllers; drawn by AIDebugOverlay).
+var ai_state := ""
+var ai_target := Vector3.ZERO
+var ai_note := ""
 var yellow_cards := 0
 var sent_off := false
 ## Target written by MatchRules during dead-ball situations.
@@ -372,7 +376,7 @@ func _update_facing(dt: float) -> void:
 		bdir.y = 0.0
 		if bdir.length() > 0.1:
 			want = bdir.normalized()
-	var rate := lerpf(14.0, 6.0, clampf(spd / 9.0, 0.0, 1.0))
+	var rate := lerpf(14.0, 6.0, clampf(spd / 9.0, 0.0, 1.0)) * attributes.turn_factor()
 	if has_ball():
 		rate *= 0.85
 	var ang := facing.signed_angle_to(want, Vector3.UP)
@@ -448,7 +452,7 @@ func _update_action(dt: float) -> void:
 				action = Action.NONE
 		Action.HEADER:
 			# Jump: 0.62 s air time, peak ~0.25-0.55 m depending on heading ability.
-			var peak := 0.25 + PlayerAttributes.n(attributes.heading) * 0.3
+			var peak := attributes.jump_peak()
 			jump_offset = peak * sin(clampf(action_time / 0.5, 0.0, 1.0) * PI)
 			if not kick_done and ctx.ball.held_by == null:
 				var hp := head_position()
@@ -515,6 +519,7 @@ func _resolve_tackle() -> void:
 		if holder.facing.dot((position - holder.position).normalized()) < -0.3:
 			chance -= 0.2
 		chance -= (holder.attributes.strength - attributes.strength) / 400.0
+		chance -= (holder.attributes.balance - 60) / 400.0
 	chance = clampf(chance, 0.12, 0.95)
 	if ctx.rng.randf() < chance:
 		var poke := facing * 4.5 + facing.cross(Vector3.UP) * ctx.rng.randfn(0.0, 1.5)

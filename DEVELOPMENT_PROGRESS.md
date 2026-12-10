@@ -1,6 +1,6 @@
 # FOOTBALL 27 — Development Progress
 
-Updated 2026-12-10 · Version 0.1.0 · Phase 4 (stadiums & atmosphere) complete as listed below — not yet human-playtested
+Updated 2026-12-11 · Version 0.1.0 · Phase 4b (football AI) complete as listed below — not yet human-playtested
 
 Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 partial · ⬜ not started
 
@@ -37,11 +37,20 @@ Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 par
 - ✅ Correct restart spots and legal positioning (set-piece shapes snapped with a brief broadcast cut)
 - ⬜ Handball, back-pass rule, keeper 6-second rule, double touch, substitutions, injuries, extra time / shoot-outs
 
-## AI
-- ✅ TeamBrain (10 Hz): chaser, presser, cover, man-marking, offside line, formation block shifting with the ball
-- ✅ Outfield AI: support runs, interception-margin pass choice, through/lofted balls, crosses, xG-based shooting, clearances, headers, slide tackles, set-piece taking
-- ✅ Goalkeeper: positioning, dives, catches/parries, rushing, goal kicks, penalty guessing
-- 🟡 Balance: AI completes ~70–80 % of passes but passes much less often than real teams and dribbles more; few shots
+## AI (Phase 4b — rewritten 2026-12-11)
+- ✅ Formations 4-3-3, 4-4-2, 4-2-3-1, 3-5-2, 5-3-2, each with a defending and an attacking shape and player roles; the team blends between them on winning / losing the ball
+- ✅ Tactics: mentality (defensive / balanced / attacking), style (balanced / possession / counter-attack / direct), pressing (low block / mid block / high press), 7 presets chosen in Exhibition setup for each team
+- ✅ Defensive line management (height per tactic, drops against a carrier with time, offside-trap hold, max speed) and a compact block that slides with the ball
+- ✅ Score / clock adjustments: chasing the game late (higher press, more direct), protecting a lead (deeper, more patient); shown in the debug overlay
+- ✅ Pressing: presser + cover, triggers (back to goal, heavy touch, touchline), extra presser and passing-lane blockers in a high press; zonal shape plus goal-side man-marking near goal
+- ✅ Utility-based decisions on the ball: shot (xG model) vs every visible pass (ground, through, lofted) vs cross vs carry in 7 directions vs clearance, each = success chance × value − failure × cost of losing it there; pitch-control map (who reaches each area first)
+- ✅ Off-ball: support spots in open space with a clear lane, runs in behind (offside-timed), overlaps, underlaps, counter-attack sprints, intercepting by reading the ball path, no tackles from behind on good judgement
+- ✅ Goalkeeper: positioning on the angle (deeper behind a high line), reaction times by difficulty, dives / catches / parries wide / punches, 1v1 stand-off or smother, claiming crosses, sweeping through balls, collecting back-passes, short vs long distribution by style
+- ✅ Difficulty: Beginner, Amateur, Professional, World Class, Legendary — change decision quality only (vision, perception, decision noise, think speed, anticipation, judgement, shot selection, discipline, keeper reactions); attributes and speeds are never boosted
+- ✅ Developer overlay (F3 / `--ai-debug=1|2`): states, targets, formation spots, defensive lines, marking, lane blocks, runs, pass options by value, top decision scores, pitch-control map
+- ✅ Seeded AI-vs-AI metrics harness (`tests/ai_sim.gd`) + 7 AI unit tests
+- 🟡 Balance: shots, goals, possession and fouls in realistic ranges on average; pass completion ~60–70 % (real ≈ 80 %); lofted passes and crosses rarely succeed; numbers vary a lot between 10-minute samples
+- ⬜ Not yet: tactical substitutions, player instructions, set-piece routines beyond the existing takers
 
 ## Presentation
 - ✅ Cameras: broadcast, pro, pitch-level and aerial (camera button cycles them); HUD (scoreboard, restart banner, radar for 22, player card, stamina, live controls panel)

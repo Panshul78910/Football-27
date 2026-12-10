@@ -47,6 +47,10 @@ Character rebuild (Blender 5.3 + MPFB, ~40 s), then `--import`:
 `& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --python tools/blender/build_character.py -- assets/characters/footballer.glb`
 (textures: `python tools/blender/prepare_textures.py assets/characters/textures`). Shape-key sanity: `tools/blender/check_keys.py`.
 AI match diagnostic: `.\tools\run_godot.ps1 -Timeout 400 -- --headless -s res://tests/diag_match.gd -- --seconds=180 --seed=11`.
+AI metrics (seeded, per 90 sim minutes): `.\tools\run_godot.ps1 -Timeout 1300 -- --headless -s res://tests/ai_sim.gd -- --seeds=1+2+3 --seconds=600`
+(options `--home-tactics=NAME --away-tactics=NAME --home-formation=ID --difficulty=0..4 --home-difficulty --away-difficulty --format=5v5 --verbose --trace=T0:T1`;
+seeds joined with `+` because PowerShell splits commas). Match args: `--difficulty=N|Name --home-tactics --away-tactics
+--home-formation --away-formation --ai-debug=1|2` (F3 cycles the AI overlay in game).
 `--fixed-fps 120` makes headless runs deterministic-rate and faster than real time.
 
 ## Architecture (details in TECHNICAL_ARCHITECTURE.md)
@@ -60,6 +64,9 @@ AI match diagnostic: `.\tools\run_godot.ps1 -Timeout 400 -- --headless -s res://
   `MatchSession`. `scripts/ai/team_brain.gd` decides team roles; `OutfieldAI` acts on them.
 - Presentation (`training/`, `ui/`, `world/`, `camera/`) listens to `SimContext.events` / rules signals.
 - Rule tests: build with `MatchFactory`, set `controller = null` for determinism, `rules._begin_play()` to force play.
+- AI: `TeamBrain` decides team roles/shape/line, `OutfieldAI` scores actions (utility), `AIProfile` =
+  difficulty (decision quality only — never touch attributes or speed), `TeamTactics` = plan.
+  Debug fields (`ai_note`, `debug_pass_options`) are only written while `AIDebugOverlay.enabled`.
 - Core classes must not reference autoloads (`GameSettings`, `AudioBank`, …); pass values in.
 
 ## Conventions

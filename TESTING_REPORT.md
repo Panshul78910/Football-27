@@ -1,6 +1,6 @@
 # FOOTBALL 27 — Testing Report
 
-Last full run: **2026-12-10**, Godot 4.7.2 stable, Windows 11, Intel Core Ultra 7 256V /
+Last full run: **2026-12-11**, Godot 4.7.2 stable, Windows 11, Intel Core Ultra 7 256V /
 Arc 140V, window 1600×900 (UI authored at 1920×1080).
 
 ## 1. How to reproduce
@@ -8,6 +8,8 @@ Arc 140V, window 1600×900 (UI authored at 1920×1080).
 .\tools\run_tests.ps1      # unit tests; non-zero exit on any failure or SCRIPT ERROR
 .\tools\smoke_all.ps1      # 3 drill soaks (75 s simulated each, bot-driven) + 4 screenshots
 .\tools\run_godot.ps1 -Timeout 400 -- --headless -s res://tests/diag_match.gd -- --seconds=180 --seed=11   # AI match diagnostic
+.\tools\run_godot.ps1 -Timeout 1500 -- --headless -s res://tests/ai_sim.gd -- --seeds=1+2+3+4 --seconds=450   # seeded AI metrics
+.\tools\run_godot.ps1 -Timeout 150 -- -- --scene=match --bot --ai-debug=2 --capture=tests/output/ai_debug2.png --capture-frames=2200   # AI overlay
 .\tools\run_godot.ps1 -Timeout 300 -- --headless --fixed-fps 120 -- --scene=match --bot --half-seconds=40 --quit-frames=14000   # full match soak
 .\tools\run_godot.ps1 -Timeout 120 -- -- --scene=match --bot --force-restart=corner --capture=tests/output/c.png --capture-frames=420
 .\tools\run_godot.ps1 -Timeout 120 -- --headless -s res://tests/bench.gd                     # micro-benchmarks
@@ -16,7 +18,7 @@ Arc 140V, window 1600×900 (UI authored at 1920×1080).
 .\tools\run_godot.ps1 -Timeout 200 -- -- --scene=match --stadium=international --time=night --weather=rain --bot --perf --quit-frames=1500
 ```
 
-## 2. Unit tests — 55 / 55 passing
+## 2. Unit tests — 62 / 62 passing
 (`test_stadium` adds 7: unique preset names; tier headroom ≥ 2.2 m and ≥ 2 m under every overhang;
 stands outside the boards; broadcast / pitch / aerial cameras in open air; atmosphere presets;
 intro flight path never passes through stands or roofs and ends at the broadcast pose;
@@ -30,6 +32,7 @@ every style builds headless with a crowd and nothing solid inside the field of p
 | test_player_and_ai | 5 | acceleration/top speed, sprint dribble + 90° turn keeps the ball, 18 m pass received, shots vs keeper, defender dispossesses a dribbler |
 | test_match | 17 | throw-in award/spot/taker holds ball/back in play; goal kick vs corner by last touch, goal-area spot, opponents out of the box, 9.15 m at corners; goal + own goal scoring, kick-off positions (own halves, outside the circle); offside called on receiving, onside not called, no offside from a throw-in; foul → free kick at the spot + yellow, 9.15 m, second yellow → sent off, foul in box → penalty with legal positions + keeper on line; DOGSO → red; clock: waits for kick-off, half-time after 45+stoppage, ends swap, 2nd-half kick-off by other team, full-time 90+N; interception changes possession; chip clears a keeper 5 m out (6/6 goals); cross lands in the box near the striker; header redirects ball to goal; slide tackle wins ball from the front / fouls from behind; 45 m/s shots never penetrate the post; key rebinding swaps conflicts + resets; 180 s AI 11v11 and 90 s 5v5 flow checks (passing, completion ≥ 50 %/45 %, live ball > 60 %, no restart stall > 10 s, nobody leaves the stadium) |
 
+| test_ai | 7 | all 5 formations: 11 slots + roles, right number of defenders, back line higher and shape longer when attacking; tactics presets, low block deeper and engaging later than a high press, score/clock adjustments (chasing late, protecting a lead, none early, base plan untouched); difficulty profiles strictly improve with level, softmax picks the best option 99 %+ at Legendary and less often at Beginner; carrier rates an open team-mate safer and more valuable than a marked one, threat/loss-cost shape; keeper reads a ball rolling into goal vs wide vs away; same seed ⇒ identical match; seeded 240 s 11v11 low block vs high press: possession, passes, completion, pass length, width, no swarming, low block's line ≥ 3 m deeper, high press closer to the carrier, nobody stuck, restarts taken, cost per tick |
 | test_characters | 3 | look generation deterministic, 300 seeds → ≥ 295 distinct, ≥ 5 hairstyles, ≥ 3 ethnic backgrounds, heights sane; GLB has the humanoid skeleton, all body/kit/hair meshes, ≥ 50 shape keys on the body and the same keys on the kit, look weights applied, exactly one hairstyle visible; all 21 football clips + mirrors exist, contact times inside the clips, grounded clips keep a foot within 4 cm of the floor at 12 sampled moments, backswing lifts the foot, kicking foot in front of the body at contact (both feet) |
 
 Runner safety: a test passes only if it reaches its final `done()`, makes ≥ 1 assertion and
@@ -56,6 +59,56 @@ All three: **0 script errors, 0 timeouts** (smoke_all.ps1 exit code 0).
   reach of the lane blocks it. Completion rose from ~50 % to ~75 %.
 - Bug found by the clock test: `start_second_half()` did not roll new stoppage time → fixed.
 - Clock ran while waiting for a kick-off (seen in a human-mode capture: 01:09 before kick-off) → fixed + tested.
+
+## 3b-2. Football AI — seeded AI-vs-AI metrics (`tests/ai_sim.gd`, 2026-12-11)
+4 seeds × 450 s of simulated play per configuration, Professional difficulty unless stated,
+FC Meridian (4-3-3) v Harbourside Rovers (4-4-2). Rates scaled to 90 minutes of playing time
+(players move in real time; only the match clock is compressed). **0 script errors.**
+
+| Metric (mean of 4) | Balanced v Balanced | Legendary v Beginner | Possession v Counter-attack |
+|---|---|---|---|
+| Possession % | 49 / 50 | **58 / 41** | 54 / 45 |
+| Passes per 90 | 540 / 534 | 264 / 435 | 486 / 522 |
+| Pass completion % | 70 / 59 | **78 / 52** | 69 / 63 |
+| Forward passes % | 28 / 35 | 51 / 44 | **20 / 38** |
+| Shots per 90 | 18 / 9 | 24 / 12 | 15 / 15 |
+| Average shot distance m | 16 / 16 | **8 / 22** | 17 / 13 |
+| Goals per 90 | 3 / 9 | 6 / 3 | 0 / 3 |
+| Fouls per 90 | 9 / 9 | **3 / 15** | 9 / 0 |
+| Cards per 90 | 6 / 9 | 3 / 12 | 9 / 0 |
+| Defensive line height m (from own goal line) | 25 / 26 | 26 / 24 | 28 / **19** |
+| Defensive block length / width m | 36×37 / 36×40 | 36×37 / 27×39 | 36×37 / 36×38 |
+| Nearest defender to the carrier m | 6.6 / 7.4 | 6.2 / 4.7 | 5.7 / 6.4 |
+| In play % · longest stoppage | 78 % · 9.2 s | 75 % · 9.5 s | 78 % · 5.2 s |
+| Cost per 120 Hz tick | 1.08 ms | 1.05 ms | 1.06 ms |
+
+Reading:
+- **Difficulty** changes decisions, not physics: Legendary keeps the ball longer, completes far more
+  passes, shoots from much better positions and fouls far less (Beginner's rash tackles from behind
+  give away fouls and cards).
+- **Tactics** show up in the numbers: the counter-attacking side plays twice the share of forward
+  passes and defends ~9 m deeper; the possession side passes sideways more.
+- Possession, shots, fouls, cards and in-play time are in realistic ranges on average. Goals per
+  90 swing between 0 and 9 per team: 30 minutes of play per configuration is too little to judge
+  scoring rates.
+- **Not realistic yet:** pass completion 59–70 % at equal level (real ≈ 80 %); crosses and lofted
+  passes rarely find a team-mate; Legendary passes less often than real top sides (it carries the
+  ball more).
+
+Problems found by the harness and fixed during tuning:
+- **Pressing zone inverted:** teams pressed high up the pitch and only contained near their own goal → fixed.
+- **AI 11v11 cost 2.7 ms/tick:** the pitch-control grid was refreshed in one go. It is now spread one
+  row per tick and the shape geometry cached per tick → 0.85–1.1 ms.
+- **Own goals:** a defender carried the ball into his own net, and a keeper ignored a slow ball rolling
+  in. Now no carries toward our own goal inside our box, a liability term near our own goal, back-passes only as a
+  safe reset, and the keeper collects any loose ball predicted to cross his goal line.
+- **Too many shots (36 per 90):** a missed shot now costs the possession → 9–18 per 90.
+- **Over-confident passing:** predicted success was calibrated against simulated outcomes (passes rated
+  80–100 % succeeded 74 %; after the fix 84–91 %). Lofted passes need a clear race win.
+
+Visual check: the F3 overlay was captured in a rendered match (`ai_debug.png`, `ai_debug2.png`). The
+first version's labels were huge and overlapping; now they're smaller, only the carrier shows decision scores,
+and the space map is fainter.
 
 ## 3c. Phase 3 character runs
 - smoke_all (3 drills + 4 captures) with the detailed players: **0 script errors**, all captures OK.
@@ -171,7 +224,7 @@ German 41.6k / 35.5k, traditional 10.6k / 8.3k, international 72.2k / 78.5k, tra
 | 10 | No baked lighting; wet pitch is visual only; spectators are flat cards | Low | by design for runtime-generated stadiums |
 | 4 | Characters are realistic-looking but not photorealistic; authored football clips are stiffer than mocap; no foot IK; no strafe / back-pedal clips | Medium | foot IK, more clips, higher-res textures |
 | 9 | Exit-time "resources still in use" errors (scripts kept alive by the SimContext ↔ player cycle) | Low | same fix as #2 |
-| 5 | AI teams pass far less often than real teams (~30 passes per 13 game-minutes) and dribble more; few shots | Medium | tune pass baseline / support positions with playtesting |
+| 5 | AI pass completion 59–70 % at equal difficulty (real ≈ 80 %); crosses / lofted passes rarely succeed; scoring rates vary widely between short samples | Medium | longer seeded runs, tune receiving / first touch, playtesting |
 | 7 | Laws not implemented: handball, back-pass, keeper 6-second, double touch, throw-in directly into goal, substitutions, injuries | Medium | later phase |
 | 8 | Set-piece shapes are snapped into place (hidden by a cut) rather than walked into | Low | presentation choice |
 | 6 | 1v1 drill difficulty against humans unknown (bot wins 1–2/10) | Medium | playtest + tune defender stand-off and tackle rates |

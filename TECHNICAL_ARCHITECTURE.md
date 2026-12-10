@@ -19,7 +19,8 @@ Development machine (inspected 2026-12-10): Intel Core Ultra 7 256V (8C), Intel 
       │                           SimEvents · KickRequest
  Actors         scripts/player    FootballPlayer (kinematics + actions) · PlayerModel (visual)
                 scripts/ai        PlayerController ← HumanController / SupportAI / DefenderAI /
-                                  KeeperAI / AttackerBot
+                                  KeeperAI / AttackerBot / OutfieldAI
+                                  TeamBrain (team level) · TeamTactics · AIProfile · AIDebugOverlay
  Physics core   scripts/ball      BallPhysics (pure static) · BallState · BallWorld · Ball (node)
  Data           scripts/core FieldDims · scripts/team Formation, TeamData · PlayerAttributes
  Services       scripts/autoload  GameSettings · SceneRouter · AudioBank · DebugCapture
@@ -87,11 +88,63 @@ result (unit-tested for the ball). This is the base for replays and future netwo
 - Key bindings: `GameSettings.ACTIONS` + `bindings` dictionary → `rebuild_input_map()`; pad inputs
   encoded as 0–99 buttons, 100 + axis·2 (+1 positive) for stick halves/triggers.
 
+## 6b. Match AI (`scripts/ai/`)
+Two levels, both writing only intents (move / sprint / kick / tackle requests):
+- **`TeamBrain`** (one per team) — the tactical layer.
+  - Reads `TeamTactics` (mentality, style possession / counter / direct, pressing low / mid / high,
+    width). `live(goal_diff, time_left)` adjusts it for the score and clock ("chasing the game",
+    "protecting the lead") every 5 s.
+  - **Shape:** `Formation` holds a defending shape (`slots`) and an attacking shape (`attack_slots`)
+    with roles (GK, CB, LB/RB, LWB/RWB, DM, CM, AM, LM/RM, LW/RW, ST). `shape_blend` moves 0→1 after
+    winning the ball (fast for counter-attacking teams) and back at once on losing it.
+  - **Defensive line** `line_x`: limited by the tactic's maximum height, dropped against a carrier
+    facing goal with time, held for offside traps; moves at ≤ 6.5 m/s. The block (`block_len`) is
+    compressed toward it, and the whole block slides toward the ball.
+  - **Every 0.1 s:** chaser (first to the ball by intercept time), presser(s) and cover,
+    man-marking in the box / on set plays, lane blockers in a high press. Pressing engages in the
+    press zone, in the own third or on triggers (back to goal, heavy touch, near the touchline).
+  - **Runs** (every 0.5 s, up to `max_runners`): in behind the line, overlaps by wide backs,
+    underlaps, counter-attack sprints; offside-timed.
+  - **Pitch control:** 21 × 14 grid of "who gets there first" (sprint speed + reaction), sigmoid of the
+    time difference; one row refreshed per tick (full map ≈ 0.4 s).
+  - **Value model:** `threat(pos)` (expected-threat style: progress² + chance quality from goal angle
+    and distance, minus a liability near our own goal) and `loss_cost(pos)` (possession value +
+    the opponents' threat from there).
+- **`OutfieldAI`** (per player) — individual decisions.
+  - Off the ball, a small state machine written to `p.ai_state`: CHASE (intercept point, read
+    earlier with higher anticipation), PRESS / CONTAIN (DefenderAI with judgement: no tackles from
+    behind), COVER, MARK (goal-side), BLOCK (passing lane), RECOVER, SHAPE, SUPPORT (best of ~12
+    candidate spots scored by pitch control, a clear lane from the carrier and progress), RUN.
+  - On the ball, **utility AI**: every option gets
+    `P(success) × value(after) − (1 − P) × loss_cost × risk_weight`.
+    Options: shot (xG from angle, distance, blockers, pressure and finishing, compared with the
+    tactic's shot threshold), every visible pass (ground / through / lofted, success from the
+    interception-margin model calibrated on simulated outcomes), cross, carries in 7 directions
+    (space ahead × dribbling), clearance. A softmax with the profile's temperature picks one.
+- **`KeeperAI`**: reaction delay, set / shuffle / dive planning, catch vs parry wide vs punch;
+  angle play deepened behind a high line; sweeper range from the line height; 1v1 stand-off or
+  smother of a heavy touch; claims crosses he reaches first; collects back-passes and balls
+  rolling toward goal; short / long distribution by style and by who is free.
+- **`AIProfile`** (difficulty: Beginner, Amateur, Professional, World Class, Legendary) only changes
+  decision quality: decision temperature, vision distance / cone, perception error, think interval,
+  press coordination, tackle judgement, anticipation, shot selection, discipline, runs, keeper
+  reaction and position error. **Player attributes, speed and physics are never changed.**
+- **`AIDebugOverlay`** (F3, `--ai-debug=1|2`): states, movement targets, formation spots, defensive
+  lines, marking, lane blocks, runs, the carrier's pass options coloured by utility, his top-3 scored
+  decisions and (mode 2) the pitch-control map. Controllers only write debug data while it is on.
+- **Cost:** ≈ 0.85–1.2 ms per 120 Hz tick for the whole 11v11 simulation headless (measured by
+  `tests/ai_sim.gd`).
+
 ## 7. Testing infrastructure
 - `tests/run_tests.gd` (SceneTree script) + `TestBase`; tests must end with `done()` so runtime
   errors cannot masquerade as passes. `tools/run_tests.ps1` additionally fails on any
   `SCRIPT ERROR` in the log.
 - `tests/diag_match.gd`: headless AI-vs-AI match with pass outcomes, possession by zone, stats.
+- `tests/ai_sim.gd` + `AISim` (`tests/ai_sim_lib.gd`): seeded AI-vs-AI matches with metrics per
+  90 simulated minutes (possession, passes, completion, pass length / direction, shots, xG proxy
+  distance, goals, fouls, cards, offsides, defensive line height, team length / width, pressure on
+  the carrier, crowding, stuck players, longest stoppage, ms/tick), pass-outcome breakdown and a
+  calibration table of predicted vs actual pass success. Options for tactics, formations, difficulty.
 - `DebugCapture` autoload: `--scene=menu|training|match --drill --bot --capture --quit-frames
   --log-events --format=11v11|5v5 --half-seconds --force-restart=corner|freekick|penalty|throwin
   --menu-panel=match|bindings|controls|settings` for
@@ -153,7 +206,8 @@ assets/animations  ual1.glb, ual2.glb                            (Quaternius CC0
 scripts/gameplay   sim_context.gd, sim_events.gd, possession_system.gd,
                    kick_request.gd, kick_planner.gd, kick_solver.gd
 scripts/ai         player_controller.gd, human_controller.gd, support_ai.gd,
-                   defender_ai.gd, keeper_ai.gd, attacker_bot.gd, team_brain.gd, outfield_ai.gd
+                   defender_ai.gd, keeper_ai.gd, attacker_bot.gd, team_brain.gd, outfield_ai.gd,
+                   team_tactics.gd, ai_profile.gd, ai_debug_overlay.gd
 scripts/match      match_rules.gd, match_factory.gd, match_session.gd
 scripts/team       formation.gd, team_data.gd, club_library.gd
 scripts/world      stadium_builder.gd, stadium_style.gd, stand_mesher.gd, atmosphere.gd,

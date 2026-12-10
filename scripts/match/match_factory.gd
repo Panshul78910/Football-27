@@ -10,12 +10,17 @@ const HAIR := [Color(0.08, 0.06, 0.05), Color(0.25, 0.15, 0.08), Color(0.55, 0.4
 
 ## Creates both squads in `ctx`. Returns the team brains (also added to ctx).
 ## `keeper_scale` is applied to the keeper of team `scaled_keeper_team` (or -1).
+## `profiles` / `tactics`: per-team AIProfile and TeamTactics (defaults:
+## Professional, Balanced).
 static func build(ctx: SimContext, rules: MatchRules, teams: Array, formations: Array[Formation],
-		scaled_keeper_team: int = -1, keeper_scale: float = 1.0) -> Array[TeamBrain]:
+		scaled_keeper_team: int = -1, keeper_scale: float = 1.0, profiles: Array = [], tactics: Array = []) -> Array[TeamBrain]:
 	rules.formations = formations
 	var brains: Array[TeamBrain] = []
 	for t in 2:
 		var brain := TeamBrain.new(ctx, t, formations[t])
+		var prof: AIProfile = profiles[t] if t < profiles.size() and profiles[t] != null else AIProfile.for_level(2)
+		var tac: TeamTactics = tactics[t] if t < tactics.size() and tactics[t] != null else TeamTactics.preset("Balanced")
+		brain.configure(tac, prof)
 		brains.append(brain)
 		ctx.brains.append(brain)
 	for t in 2:
@@ -39,6 +44,8 @@ static func build(ctx: SimContext, rules: MatchRules, teams: Array, formations: 
 			ctx.add_player(p)
 			if keeper:
 				var kai := KeeperAI.new()
+				kai.brain = brains[t]
+				kai.profile = brains[t].profile
 				if t == scaled_keeper_team:
 					kai.skill_scale = keeper_scale
 				p.controller = kai

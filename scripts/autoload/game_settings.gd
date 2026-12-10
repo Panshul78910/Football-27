@@ -7,7 +7,8 @@ signal changed
 
 const PATH := "user://settings.cfg"
 const QUALITY_NAMES := ["Low", "Medium", "High", "Ultra"]
-const DIFFICULTY_NAMES := ["Amateur", "Professional", "World Class"]
+## AI difficulty = decision quality (see AIProfile), never physical advantages.
+const DIFFICULTY_NAMES := ["Beginner", "Amateur", "Professional", "World Class", "Legendary"]
 const CAMERA_NAMES := ["Broadcast", "Pro (behind player)", "Pitch-side", "Aerial"]
 const ZOOM_NAMES := ["Near", "Normal", "Far"]
 ## Real minutes per match (two halves); the clock always shows 90 minutes.
@@ -22,7 +23,7 @@ var camera_mode := 0
 var camera_zoom := 1
 var master_volume := 0.8
 var crowd_volume := 0.6
-var difficulty := 1
+var difficulty := 2
 var show_help := true
 var best_shooting := 0
 var best_one_v_one := 0
@@ -42,12 +43,13 @@ func _ready() -> void:
 	apply()
 
 
+## Training-drill keeper: scales his reaction / dive commitment (not his reach).
 func keeper_skill_scale() -> float:
-	return [0.72, 1.0, 1.22][clampi(difficulty, 0, 2)]
+	return [0.75, 0.88, 1.0, 1.1, 1.2][clampi(difficulty, 0, 4)]
 
 
 func defender_aggression() -> float:
-	return [0.35, 0.6, 0.9][clampi(difficulty, 0, 2)]
+	return [0.3, 0.45, 0.6, 0.75, 0.9][clampi(difficulty, 0, 4)]
 
 
 func half_real_seconds() -> float:
@@ -64,7 +66,11 @@ func load_settings() -> void:
 	player_models = cfg.get_value("display", "player_models", player_models)
 	camera_mode = cfg.get_value("gameplay", "camera_mode", camera_mode)
 	camera_zoom = cfg.get_value("gameplay", "camera_zoom", camera_zoom)
-	difficulty = cfg.get_value("gameplay", "difficulty", difficulty)
+	if cfg.has_section_key("gameplay", "difficulty_level"):
+		difficulty = clampi(int(cfg.get_value("gameplay", "difficulty_level", difficulty)), 0, 4)
+	elif cfg.has_section_key("gameplay", "difficulty"):
+		# Settings from before the five-level scale (Amateur / Professional / World Class).
+		difficulty = clampi(int(cfg.get_value("gameplay", "difficulty", 1)) + 1, 0, 4)
 	show_help = cfg.get_value("gameplay", "show_help", show_help)
 	master_volume = cfg.get_value("audio", "master", master_volume)
 	crowd_volume = cfg.get_value("audio", "crowd", crowd_volume)
@@ -90,7 +96,7 @@ func save_settings() -> void:
 	cfg.set_value("display", "player_models", player_models)
 	cfg.set_value("gameplay", "camera_mode", camera_mode)
 	cfg.set_value("gameplay", "camera_zoom", camera_zoom)
-	cfg.set_value("gameplay", "difficulty", difficulty)
+	cfg.set_value("gameplay", "difficulty_level", difficulty)
 	cfg.set_value("gameplay", "show_help", show_help)
 	cfg.set_value("audio", "master", master_volume)
 	cfg.set_value("audio", "crowd", crowd_volume)
