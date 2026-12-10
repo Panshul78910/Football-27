@@ -26,23 +26,28 @@ clips with mirrors, contact-synced to the simulation; ball-tracking head; distan
 Squad Viewer. Remaining for later: foot IK, strafe/back-pedal and turn clips, in-play facial
 expressions, higher-resolution textures, smaller GLB (sparse shape keys).
 
-## Phase 4 — Feel, balance & rules depth
+## Phase 4 — Stadiums & atmosphere ✅ (2026-12-10)
+Procedural modular stadiums (6 styles), instanced crowd with reactions, roofs, facades, floodlights,
+tunnel / dugouts, LED adverts, big screens, surroundings, pitch shader upgrade, day / sunset / night,
+clear / cloudy / rain / fog, pre-match intro, pitch-level and aerial cameras.
+Remaining for later: rain affecting ball physics, crowd audio tied to reactions, low-quality capture checks.
+
+## Phase 5 — Feel, balance & rules depth
 1. Human playtesting with keyboard + gamepad; tune AI pass frequency, shot volume, keeper save rate
    (target ~65–70 % of on-target shots), 1v1 balance.
 2. Missing laws: handball, back-pass, keeper 6-second rule, double touch, substitutions, injuries.
 3. Shielding, skill moves; ball trail/impact particles, net deformation.
 4. Fix test-teardown reference cycle (`SimContext.dispose()`).
 
-## Phase 5 — Presentation
-Replays (deterministic re-sim from the input log), kick-off cinematics, night matches with
-floodlight shadows, weather (rain affects friction/bounce), crowd audio reacting to danger,
-simple text commentary feed, photo mode.
+## Phase 6 — Presentation
+Replays (deterministic re-sim from the input log), weather affecting the ball (friction/bounce),
+crowd audio reacting to danger, simple text commentary feed, photo mode.
 
-## Phase 6 — Modes & persistence
+## Phase 7 — Modes & persistence
 Season/league with fictional clubs, squad editor, kit creator, career-lite, save slots,
 accessibility options (colour-blind HUD palette, text size).
 
-## Phase 7 — Release engineering
+## Phase 8 — Release engineering
 Export presets (Windows x86_64), installer/zip, crash logging, performance profiling,
 automated build + test script, licence bundle (Godot MIT + any CC-BY attributions).
 

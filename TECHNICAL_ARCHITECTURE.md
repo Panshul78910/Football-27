@@ -120,6 +120,26 @@ result (unit-tested for the ball). This is the base for replays and future netwo
 - `FootballPlayer.use_avatars` (static) picks the model; sessions set it from the "Player models"
   setting; unit tests leave it off. Note glTF stores V flipped: `kit_cloth.gdshader` un-flips UV2.
 
+## 7c. Stadiums (`scripts/world/`)
+- `StadiumStyle` — pure data: one preset per style id (tiers per side as rows / row depth / rise /
+  gap / lift, corners, roof kind, facade, seat colours, floodlights, surroundings, mowing pattern).
+  Static helpers `layout()`, `seat_height_at()`, `underside_at()`, `clearance_at()` answer geometry
+  questions without building anything (used by tests and camera checks).
+- `StandMesher` — 2-D profiles (d = outward offset, y = height) swept along paths (straight side,
+  corner arc, closed rounded-rectangle ring) into ArrayMeshes with normals, tangents and UVs.
+  UV.y carries material class codes (seat row, riser, fascia, soffit, back wall) read by `stand.gdshader`.
+- `StadiumBuilder.configure({stadium, time, weather, team colours/names})` then `_ready()` / `build()`:
+  environment → pitch → goals/nets → boards → stands (+ instanced seats/spectators/flags) → roofs →
+  facade → arch → floodlights → screens → tunnel & benches → `Surroundings` → rain → atmosphere → quality.
+  Public: `crowd_event(kind, team)`, `set_scoreboard()`, `screen_message()`, `outer_half()`, `roof_top()`.
+- `Atmosphere.params(time, weather)` → one dictionary of light / sky / fog / wetness values applied to
+  the Environment, key light and sky shader. Night: the key light stands in for the floodlight rig.
+- `StadiumScreens` — SubViewports for the advert atlas (rendered once) and the live scoreboard.
+- `StadiumIntro` (`scripts/camera/`) — four timed shots; `pose_at(t)` is pure so tests can check the path.
+- LOD: seats only at High+ and within 110 m; Low quality paints the crowd into the stand shader;
+  volumetric fog only at High+; rain particle count scales with quality.
+- Sessions pass values in (no autoload access from the builder except reading the quality setting).
+
 ## 8. Directory map
 ```
 project.godot  icon.svg  *.md
@@ -136,14 +156,18 @@ scripts/ai         player_controller.gd, human_controller.gd, support_ai.gd,
                    defender_ai.gd, keeper_ai.gd, attacker_bot.gd, team_brain.gd, outfield_ai.gd
 scripts/match      match_rules.gd, match_factory.gd, match_session.gd
 scripts/team       formation.gd, team_data.gd, club_library.gd
-scripts/world      stadium_builder.gd
-scripts/camera     camera_rig.gd
+scripts/world      stadium_builder.gd, stadium_style.gd, stand_mesher.gd, atmosphere.gd,
+                   stadium_screens.gd, surroundings.gd
+scripts/camera     camera_rig.gd, stadium_intro.gd
 scripts/ui         ui_theme.gd, hud.gd, minimap.gd, main_menu.gd, pause_menu.gd, settings_panel.gd,
                    match_setup_panel.gd, key_bindings_panel.gd, player_inspect.gd
 scripts/training   training_session.gd
 scripts/autoload   game_settings.gd, scene_router.gd, audio_bank.gd, debug_capture.gd
-shaders/           pitch, ball, net, crowd, led_board, character_skin, character_hair, kit_cloth
+shaders/           pitch, ball, net, led_board, character_skin, character_hair, kit_cloth,
+                   stand, crowd_card, roof, roof_glass, facade, sky, screen, flag, glare, rain,
+                   building, ground, tunnel_corridor
 tests/             run_tests.gd, test_base.gd, test_*.gd   (output/ is git-ignored)
-tools/             godot.ps1, run_godot.ps1, run_tests.ps1, smoke_all.ps1, pose_sheet.ps1
+tools/             godot.ps1, run_godot.ps1, run_tests.ps1, smoke_all.ps1, pose_sheet.ps1,
+                   stadium_shots.ps1, contact_sheet.py
 tools/blender      build_character.py, kit.py, prepare_textures.py, check_keys.py, inspect_glb.py
 ```

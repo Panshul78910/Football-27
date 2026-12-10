@@ -12,9 +12,16 @@ Arc 140V, window 1600×900 (UI authored at 1920×1080).
 .\tools\run_godot.ps1 -Timeout 120 -- -- --scene=match --bot --force-restart=corner --capture=tests/output/c.png --capture-frames=420
 .\tools\run_godot.ps1 -Timeout 120 -- --headless -s res://tests/bench.gd                     # micro-benchmarks
 .\tools\run_godot.ps1 -Timeout 150 -- --disable-vsync -- --scene=training --drill=free --bot --perf --quit-frames=3000   # frame timing
+.\tools\stadium_shots.ps1 -Stadium german -Time night -Weather rain -Shots "broadcast,wide,pitch,aerial,outside"   # stadium captures
+.\tools\run_godot.ps1 -Timeout 200 -- -- --scene=match --stadium=international --time=night --weather=rain --bot --perf --quit-frames=1500
 ```
 
-## 2. Unit tests — 48 / 48 passing
+## 2. Unit tests — 55 / 55 passing
+(`test_stadium` adds 7: unique preset names; tier headroom ≥ 2.2 m and ≥ 2 m under every overhang;
+stands outside the boards; broadcast / pitch / aerial cameras in open air; atmosphere presets;
+intro flight path never passes through stands or roofs and ends at the broadcast pose;
+every style builds headless with a crowd and nothing solid inside the field of play.)
+
 | Suite | Tests | What is verified |
 |---|---|---|
 | test_ball_physics | 12 | free-fall time (10 m in 1.42–1.48 s), grass rebound ratio 0.30–0.55, drag (30 m/s loses 15–35 % in 1 s), Magnus direction + size (1–5 m bend over 20 m), topspin dips vs backspin floats, skid→roll transition, 3-D roll == 1-D model (±2 %), roll distances, post rebound, net keeps the ball in goal, side netting, determinism |
@@ -86,6 +93,24 @@ Phase 3 (Squad Viewer / match captures), problems found by looking at renders an
 - No name/number on shirts and stripes drawn as hoops → glTF flips V; the kit shader now un-flips UV2.
 - Low dive with the head in the turf, slide lying flat → poses corrected.
 
+## 4b. Phase 4 stadium captures (inspected)
+All six styles from wide, outside/aerial and pitch-level cameras; English night / sunset,
+Spanish rain, German night, traditional fog; four frames of the intro; menus with the new
+setup options. Issues found and fixed from the captures:
+- Distant city cut off by the camera far plane (800 m) → 4,000 m; haze reduced so buildings read.
+- Flat white surroundings → varied city lots (grass / paving / asphalt), darker paving.
+- Night lit the whole city like daytime → surroundings, buildings, cars and trees darken at night;
+  only floodlight spill near the stadium and street lights remain.
+- Sunset too dark → stronger key light and ambient.
+- Rain pitch washed out and glossy → lower specular, slight green-grey tint; SSR disabled (cost, artefacts).
+- Fog hid the pitch → density reduced.
+- Roof lamps oversized, gable roof too high → resized.
+- Long screen messages overflowed → font size fits the longest line.
+- Exhibition setup panel covered the menu tagline → overlays moved down, tagline hidden.
+
+Spectator / seat instances per style: English 32.9k / 35.9k, Spanish 61.0k / 66.2k,
+German 41.6k / 35.5k, traditional 10.6k / 8.3k, international 72.2k / 78.5k, training 133 / 560.
+
 ## 5. Performance
 - Frame timing, free drill, High quality, V-Sync off: **120 fps** sustained, worst frame 8.3 ms in
   11 of 12 two-second windows; **one 50 ms hitch in 3,000 frames** (first large announcement /
@@ -95,6 +120,13 @@ Phase 3 (Squad Viewer / match captures), problems found by looking at renders an
 
 - Phase 3, 11v11 with 22 detailed players, 1600×900, High: **≈95–115 fps**, worst frame 13–20 ms,
   0 hitches > 33 ms in 1,200-frame runs (one 66 ms hitch seen once while tuning the LOD distance).
+- Phase 4, 11v11, detailed players, bot playing, 1600×900, High, V-Sync on (1,500 frames):
+  international night rain **71–91 fps**; German day **66–92 fps**; English sunset fog **79–90 fps**;
+  training ground **120 fps** (cap). Draw calls 320–430.
+  Same command on the pre-Phase-4 build (commit `6b0c4cb`): **91–99 fps** → the new stadiums cost ≈15–20 %.
+- A **~60–75 ms hitch roughly every 240 frames** appears in every 11v11 perf run — including the
+  training ground and the pre-Phase-4 build — so it is not caused by the stadium. Earlier
+  "0 hitches" notes were from shorter runs. Cause not yet found (see known issue 3).
 - `footballer.glb` is 33 MB (52 dense shape keys on every mesh); first load + clip build ≈ 1–2 s.
 
 ## 6. Not tested (honest gaps)
@@ -111,13 +143,17 @@ Phase 3 (Squad Viewer / match captures), problems found by looking at renders an
   capture of a real goal (clips themselves were rendered in the Squad Viewer).
 - Character animation was judged from still frames and short captures, not from video playback.
 - Whether Godot generated mesh LODs for the shape-keyed meshes was not verified.
+- Stadiums: the crowd reactions (cheer, ooh, applause, wave) run without errors but were not watched
+  in motion; Low / Medium quality stadium paths (painted crowd, no seats) not captured; the intro was
+  checked from 4 still frames, not video; rain particles seen only in stills; cloudy weather not captured.
 
 ## 7. Known issues
 | # | Issue | Severity | Plan |
 |---|---|---|---|
 | 1 | Keeper too strong vs. the bot (unit test: 19 saves vs 3 goals from 24 shots ≈ 86 % save rate on target) | Medium | Phase 2 tuning with human play; target 65–70 % |
 | 2 | Exit-time "ObjectDB instances leaked" warnings in test runs (SimContext ↔ player reference cycle in teardown) | Low (tests only) | add `SimContext.dispose()` |
-| 3 | One ~50 ms first-time hitch observed | Low | warm up fonts/materials during the fade-in |
+| 3 | Periodic ~60–75 ms hitch (about every 2–4 s) in 11v11 runs; present before Phase 4 too | Medium | profile (AI think spikes / GC / shader warm-up suspected) |
+| 10 | No baked lighting; wet pitch is visual only; spectators are flat cards | Low | by design for runtime-generated stadiums |
 | 4 | Characters are realistic-looking but not photorealistic; authored football clips are stiffer than mocap; no foot IK; no strafe / back-pedal clips | Medium | foot IK, more clips, higher-res textures |
 | 9 | Exit-time "resources still in use" errors (scripts kept alive by the SimContext ↔ player cycle) | Low | same fix as #2 |
 | 5 | AI teams pass far less often than real teams (~30 passes per 13 game-minutes) and dribble more; few shots | Medium | tune pass baseline / support positions with playtesting |

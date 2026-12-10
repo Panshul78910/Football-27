@@ -27,6 +27,7 @@ var _log_timer := 0.0
 var _bot_continue := -1.0
 var _last_shooter: FootballPlayer = null
 var _last_shot_time := -99.0
+var _intro: StadiumIntro = null
 
 
 func _ready() -> void:
@@ -47,7 +48,14 @@ func _ready() -> void:
 	var f_home := Formation.create("5v5" if five else str(config.get("formation", "4-3-3")))
 	var f_away := Formation.create("5v5" if five else str(config.get("away_formation", "4-4-2")))
 
-	stadium = StadiumBuilder.new()
+	var st_cfg := {
+		"stadium": config.get("stadium", StadiumStyle.IDS[clampi(GameSettings.stadium, 0, StadiumStyle.IDS.size() - 1)]),
+		"time": config.get("time", Atmosphere.TIMES[clampi(GameSettings.time_of_day, 0, 2)]),
+		"weather": config.get("weather", Atmosphere.WEATHERS[clampi(GameSettings.weather, 0, 3)]),
+		"home_color": home.primary_color, "away_color": away.primary_color,
+		"home_name": home.short_name, "away_name": away.short_name,
+	}
+	stadium = StadiumBuilder.new().configure(DebugCapture.stadium_overrides(st_cfg))
 	stadium.name = "Stadium"
 	add_child(stadium)
 	ball = Ball.new()
@@ -91,8 +99,26 @@ func _ready() -> void:
 	rules.begin(0)
 	_debug_force_restart(str(DebugCapture.args.get("force-restart", "")))
 	AudioBank.set_crowd(true)
-	AudioBank.play("whistle", -3.0)
+	DebugCapture.apply_camera_args(camera)
+	var want_intro := GameSettings.show_intro and not DebugCapture.bot and not DebugCapture.args.has("capture") \
+		and not DebugCapture.args.has("force-restart") and not DebugCapture.args.has("cam-pos")
+	if want_intro or DebugCapture.args.has("intro"):
+		_intro = StadiumIntro.new()
+		add_child(_intro)
+		camera.cinematic = true
+		hud.visible = false
+		_intro.finished.connect(_on_intro_done)
+		_intro.start(camera, stadium, "%s  v  %s" % [home.team_name, away.team_name])
+	else:
+		_on_intro_done()
 	DebugCapture.log_event("match started %s vs %s format=%s half_seconds=%.0f" % [home.team_name, away.team_name, "5v5" if five else "11v11", float(config.get("half_seconds", 0.0))])
+
+
+func _on_intro_done() -> void:
+	camera.resume(false)
+	hud.visible = not DebugCapture.args.has("no-hud")
+	AudioBank.play("whistle", -3.0)
+	stadium.crowd_event("kickoff", -1)
 
 
 func _exit_tree() -> void:
@@ -161,6 +187,12 @@ func _switch_to_best() -> void:
 # ------------------------------------------------------------------ loop
 func _physics_process(dt: float) -> void:
 	ctx.camera_basis = camera.global_transform.basis
+	if _intro != null and _intro.active:
+		# Teams wait in their kick-off positions; only their animation runs.
+		for p in ctx.players:
+			if p.model != null:
+				p.model.animate(dt, p)
+		return
 	_switch_cd = maxf(0.0, _switch_cd - dt)
 	ctx.tick(dt)
 	if _bot_continue > 0.0:
@@ -187,6 +219,7 @@ func _process(_dt: float) -> void:
 		MatchRules.Phase.GOAL:
 			phase_text = "GOAL"
 	hud.set_score(rules.score[0], rules.score[1], rules.clock_text(), phase_text)
+	stadium.set_scoreboard(rules.score[0], rules.score[1], rules.clock_text(), phase_text)
 	hud.set_player(human)
 	if human != null:
 		hud.set_charge(_human_ctl.charging_kind(), _human_ctl.charge, _human_ctl.is_charging())
@@ -224,6 +257,13 @@ func _connect_events() -> void:
 			_last_shooter = pl as FootballPlayer
 			_last_shot_time = ctx.time)
 	rules.restart_awarded.connect(_on_restart)
+	rules.phase_changed.connect(func(ph: int) -> void:
+		if ph == MatchRules.Phase.HALF_TIME:
+			stadium.screen_message("HALF-TIME", 12.0)
+			stadium.crowd_event("applause", -1)
+		elif ph == MatchRules.Phase.FULL_TIME:
+			stadium.screen_message("FULL-TIME", 30.0)
+			stadium.crowd_event("applause", -1))
 	rules.foul_called.connect(_on_foul)
 	rules.offside_called.connect(_on_offside)
 	rules.player_sent_off.connect(_on_sent_off)
@@ -254,7 +294,7 @@ func _on_possession(new_holder: Node3D, _old: Node3D) -> void:
 
 func _on_save(_k: Node3D, caught: bool) -> void:
 	AudioBank.play("groan", -6.0)
-	stadium.excite(0.4)
+	stadium.crowd_event("save", -1)
 	hud.toast("SAVED!" if caught else "PARRIED!", UITheme.ACCENT2)
 	DebugCapture.log_event("keeper %s" % ("catch" if caught else "parry"))
 
@@ -281,7 +321,7 @@ func _on_goal(team: int, scorer: Node3D, own_goal: bool) -> void:
 	hud.announce("GOAL!", "%s  ·  %s" % [teams[team].team_name.to_upper(), sub], teams[team].primary_color.lightened(0.3), 2.2)
 	AudioBank.play("net", -2.0)
 	AudioBank.play("cheer", -2.0)
-	stadium.excite(1.0)
+	stadium.crowd_event("goal", team)
 	camera.add_shake(1.0)
 	DebugCapture.log_event("GOAL team %d by %s own_goal=%s at %s -> %d-%d" % [team, who, own_goal, rules.clock_text(), rules.score[0], rules.score[1]])
 	# body language: scorers celebrate, the other side drops heads
@@ -306,6 +346,8 @@ func _on_restart(kind: int, team: int, spot: Vector3) -> void:
 	if kind == MatchRules.Restart.GOAL_KICK and _last_shooter != null and ctx.time - _last_shot_time < 5.0 \
 			and _last_shooter.team_id != team and _last_shooter.model is AvatarModel:
 		(_last_shooter.model as AvatarModel).emote("fb_react_miss", 2.4)
+	if kind == MatchRules.Restart.GOAL_KICK and _last_shooter != null and ctx.time - _last_shot_time < 5.0 and _last_shooter.team_id != team:
+		stadium.crowd_event("chance", _last_shooter.team_id)
 		_last_shooter = null
 	# The user takes his team's set pieces (except goal kicks).
 	if team == human_team and rules.taker != null and rules.taker.role == FootballPlayer.Role.OUTFIELD:
@@ -314,6 +356,7 @@ func _on_restart(kind: int, team: int, spot: Vector3) -> void:
 
 func _on_foul(offender: Node3D, victim: Node3D, card: int, restart_kind: int) -> void:
 	var o := offender as FootballPlayer
+	stadium.crowd_event("foul", -1)
 	AudioBank.play("whistle", -3.0)
 	var txt := "FOUL BY %s" % o.display_name.to_upper()
 	if restart_kind == MatchRules.Restart.PENALTY:

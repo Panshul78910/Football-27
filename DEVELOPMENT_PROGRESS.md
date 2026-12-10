@@ -1,6 +1,6 @@
 # FOOTBALL 27 — Development Progress
 
-Updated 2026-12-10 · Version 0.1.0 · Phase 3 (footballers & animation) complete as listed below — not yet human-playtested
+Updated 2026-12-10 · Version 0.1.0 · Phase 4 (stadiums & atmosphere) complete as listed below — not yet human-playtested
 
 Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 partial · ⬜ not started
 
@@ -44,10 +44,27 @@ Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 par
 - 🟡 Balance: AI completes ~70–80 % of passes but passes much less often than real teams and dribbles more; few shots
 
 ## Presentation
-- ✅ Procedural stadium, cameras, HUD (scoreboard, restart banner, radar for 22, player card, stamina, live controls panel)
+- ✅ Cameras: broadcast, pro, pitch-level and aerial (camera button cycles them); HUD (scoreboard, restart banner, radar for 22, player card, stamina, live controls panel)
 - ✅ Main menu: Exhibition Match setup (clubs, format, formations, length, play/watch), training modes, Controls → Customise, Settings
 - ✅ Pause menu with controls rebinding; half-time / full-time stats overlays
-- ⬜ Replays, commentary, weather
+- ⬜ Replays, commentary
+
+## Stadiums & atmosphere (Phase 4)
+- ✅ Procedural, modular stadium system: `StadiumStyle` parameter sets → `StandMesher` profile sweeps (tiers with treads/risers, fascias, soffits, back walls, overhanging upper tiers, curved corners, continuous bowls) → `StadiumBuilder`
+- ✅ Six styles, selectable in Exhibition Match setup: large English (3/2/1/2 tiers, filled corners, cantilever roofs, brick), modern Spanish (3-tier bowl, ring roof, fin facade), German (safe-standing terrace wall, cushion facade lit at night), traditional European (open corners, gable roofs, end terraces, corner pylons), international tournament (72k bowl, arch, glass facade), small training ground (one stand, poles, railings, practice pitches)
+- ✅ Instanced seats (up to 78k) and spectator cards (up to 72k) with varied clothing, home/away/neutral zones, ultras with flags; crowd reacts to goals (per team), chances, saves, fouls, kick-off and half/full-time applause; occasional Mexican wave
+- ✅ Player tunnel with canopy, dressing-room corridor, two dugouts with subs, fourth-official desk, technical areas marked on the grass
+- ✅ LED boards with 8 original adverts (rotating, wipes, LED grid); two big screens + live scoreboard (score, clock, phase, GOAL / HALF-TIME / FULL-TIME messages)
+- ✅ Floodlights: roof lamp rows, corner towers or poles, with glare; night uses 4 spotlights + the key light standing in for the rig
+- ✅ Goals with sagging subdivided nets; corner flags that flutter
+- ✅ Surroundings: city / suburb / training grounds with buildings (lit windows at night), car parks, trees, hills, practice pitches
+- ✅ Pitch shader: 4 mowing patterns with sheen, multi-scale colour variation, wear (goalmouths, centre, linesman strips), divots, wet look with puddles and rain ripples
+- ✅ Time of day: day, sunset, night; weather: clear, cloudy, rain (particles + wet pitch), fog (volumetric at High quality)
+- ✅ Cinematic pre-match intro (aerial orbit → crane over the roof → pitch-level dolly → rise to the broadcast camera) with caption; any key skips; toggle in match setup
+- 🟡 Lighting is real-time (sky ambient + SSAO + shadows); **no baked lightmaps** — the geometry is generated at runtime, which Godot's LightmapGI cannot bake
+- 🟡 Wet weather is visual only — ball friction and bounce are unchanged
+- 🟡 Close-up grass is shader detail on a flat surface (no grass-blade geometry)
+- 🟡 Styles are archetypes inspired by famous stadium types, not replicas; spectators are flat animated cards (by design, for performance)
 
 ## Footballers (Phase 3)
 - ✅ Rigged, skinned MakeHuman-based footballer (CC0) with a game-engine skeleton, retargeted to Godot's humanoid profile
@@ -76,5 +93,6 @@ Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 par
 - ⬜ Set-piece training, season/career
 
 ## Next actions
+0. Look at the stadiums in person (all 6 styles × 3 times × 4 weathers) and say which look wrong.
 1. Human playtest with keyboard and gamepad; tune pass frequency, shot volume, keeper save rate.
 3. Missing laws listed above.

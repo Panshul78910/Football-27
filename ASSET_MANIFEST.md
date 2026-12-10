@@ -32,9 +32,14 @@ likeness is used: every footballer is an original, generated character.
 | Pitch surface, stripes, markings, wear | `shaders/pitch.gdshader` | Analytic IFAB markings |
 | Match ball pattern | `shaders/ball.gdshader` | Original three-band design |
 | Goal nets | `shaders/net.gdshader` | Diamond mesh |
-| Crowd | `shaders/crowd.gdshader` | Painted, animated per-seat spectators |
-| LED boards | `shaders/led_board.gdshader` | Abstract patterns, no brands |
-| Stadium geometry, floodlights, flags | `scripts/world/stadium_builder.gd` | Primitive meshes |
+| Stadium styles (6 archetypes, fictional names: Kingsmoor Park, Estadio Alto Mirador, Rheinfeld Arena, Castleton Road, Unity National Stadium, Elmbridge Training Centre) | `scripts/world/stadium_style.gd` | Original parameter sets. Proportions are *inspired by* well-known stadium types; no real stadium geometry, names, logos or branding are used |
+| Stand / roof / facade geometry (profile sweeps) | `scripts/world/stand_mesher.gd`, `scripts/world/stadium_builder.gd` | Generated at runtime |
+| Seats, spectators, flags (instanced) | `shaders/stand.gdshader`, `shaders/crowd_card.gdshader`, `shaders/flag.gdshader` | Procedural spectator cards with varied clothing, animated reactions |
+| Roofs, facades, glass, floodlight glare, rain | `shaders/roof*.gdshader`, `facade`, `glare`, `rain` | Original |
+| Sky, sun, moon, stars, clouds | `shaders/sky.gdshader`, `scripts/world/atmosphere.gd` | Procedural |
+| Surroundings (city blocks, car parks, trees, hills, practice pitches) | `scripts/world/surroundings.gd`, `shaders/ground.gdshader`, `shaders/building.gdshader` | Procedural |
+| LED boards + adverts | `shaders/led_board.gdshader`, `scripts/world/stadium_screens.gd` | **All advertised brands are invented** (Voltera Energy, Kestrell Air, Nordvale, Lumora Mobile, Briskley Tea, Corvantis Bank) plus game/fair-play messages; logos are simple drawn shapes |
+| Big screens / scoreboard | `shaders/screen.gdshader`, `scripts/world/stadium_screens.gd` | Live score, clock, messages |
 | Simple player bodies + animation ("Simple" player-model setting) | `scripts/player/player_model.gd` | Primitive meshes, procedural animation |
 | Football kits: cut, trims, patterns, names, numbers, crest, boots, gloves | `tools/blender/kit.py`, `shaders/kit_cloth.gdshader` | Generated from the body surface; original designs |
 | Skin / hair shading, facial hair, buzz cuts | `shaders/character_skin.gdshader`, `shaders/character_hair.gdshader` | Original |

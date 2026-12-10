@@ -10,6 +10,11 @@ extends Node
 ##   --quit-frames=N            quit after N frames (soak tests)
 ##   --log-events               print gameplay events to stdout
 ##   --perf                     print FPS / frame timings every 120 frames
+##   --stadium=ID --time=day|sunset|night --weather=clear|cloudy|rain|fog
+##   --cam=broadcast|pro|pitch|aerial   gameplay camera mode
+##   --cam-pos=x,y,z --cam-look=x,y,z [--cam-fov=deg]   pinned inspection camera
+##   --no-hud                   hide the match HUD (clean captures)
+##   --intro                    force the pre-match intro (skipped in automated runs)
 
 var args := {}
 var bot := false
@@ -40,6 +45,31 @@ func _ready() -> void:
 		SceneRouter.match_config["format"] = args.get("format", "11v11")
 		SceneRouter.match_config["half_seconds"] = float(args.get("half-seconds", "300"))
 		get_tree().change_scene_to_file.call_deferred(SceneRouter.MATCH)
+
+
+## Applies --stadium / --time / --weather to a stadium configuration.
+func stadium_overrides(cfg: Dictionary) -> Dictionary:
+	var out := cfg.duplicate()
+	for k in [["stadium", "stadium"], ["time", "time"], ["weather", "weather"]]:
+		if args.has(k[0]):
+			out[k[1]] = args[k[0]]
+	return out
+
+
+## Applies --cam / --cam-pos / --cam-look to a CameraRig.
+func apply_camera_args(cam: CameraRig) -> void:
+	if args.has("cam"):
+		var modes := ["broadcast", "pro", "pitch", "aerial"]
+		var i := modes.find(str(args["cam"]))
+		if i >= 0:
+			cam.mode = i as CameraRig.Mode
+	if args.has("cam-pos") and args.has("cam-look"):
+		cam.pin(_vec(str(args["cam-pos"])), _vec(str(args["cam-look"])), float(args.get("cam-fov", "40")))
+
+
+static func _vec(s: String) -> Vector3:
+	var p := s.split(",")
+	return Vector3(float(p[0]), float(p[1]), float(p[2])) if p.size() == 3 else Vector3.ZERO
 
 
 func log_event(text: String) -> void:

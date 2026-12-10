@@ -33,10 +33,15 @@ Original 3D football simulation, native Windows, **Godot 4.7.2 stable + GDScript
 ```
 User args after the second `--`: `--scene=menu|training|match --drill=free|shooting|1v1 --bot
 --capture=PATH --capture-frames=N --quit-frames=N --log-events --format=11v11|5v5 --half-seconds=N
---force-restart=corner|freekick|penalty|throwin --menu-panel=match|bindings|controls|settings`
+--force-restart=corner|freekick|penalty|throwin --menu-panel=match|bindings|controls|settings
+--stadium=english|spanish|german|traditional|international|training --time=day|sunset|night
+--weather=clear|cloudy|rain|fog --cam=broadcast|pro|pitch|aerial --cam-pos=x,y,z --cam-look=x,y,z
+--cam-fov=DEG --no-hud --intro`
 (see `scripts/autoload/debug_capture.gd`).
 Inspect args: `--scene=inspect --inspect-club=N --inspect-player=N --inspect-kit=home|away|keeper
 --inspect-view=body|face|back|boots|hand --inspect-yaw=DEG --inspect-anim=CLIP --inspect-time=S --inspect-hair=STYLE`.
+Stadium captures: `.\tools\stadium_shots.ps1 -Stadium german -Time night -Weather rain -Shots "broadcast,wide,pitch,aerial,outside"`
+(tile with `python tools/contact_sheet.py OUT COLS WIDTH imgs...`). The intro is skipped in automated runs unless `--intro`.
 Clip contact sheet: `.\tools\pose_sheet.ps1 -Anim fb_kick -Times 0,0.24,0.4 -Yaw 90`.
 Character rebuild (Blender 5.3 + MPFB, ~40 s), then `--import`:
 `& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --python tools/blender/build_character.py -- assets/characters/footballer.glb`
@@ -77,6 +82,14 @@ AI match diagnostic: `.\tools\run_godot.ps1 -Timeout 400 -- --headless -s res://
   after an AnimationPlayer seek.
 - glTF flips V: UV2 "UVKit" height is `1 - UV2.y`.
 - Deleting `.godot/imported/<file>-*` forces a reimport when only a bone map `.tres` changed.
+
+## Stadiums
+- `StadiumStyle` (data + geometry queries) → `StandMesher` (profile sweeps) → `StadiumBuilder`.
+  New style = new preset in `StadiumStyle.preset()`; `test_stadium` checks headroom, cameras, intro path.
+- Stadium side indices: 0 main stand (−Z, tunnel/benches), 1 broadcast side (+Z), 2 +X end, 3 −X end.
+- Nodes built outside the scene tree (tests) have no `global_transform`: tests call `StadiumBuilder.build()`
+  explicitly and compose transforms by hand.
+- Godot front faces wind clockwise; `StandMesher._tri` fixes winding from a wanted normal.
 
 ## Known pitfalls
 - Anchored `Control.position` is absolute; use `HUD.place()` (anchor-relative offsets).

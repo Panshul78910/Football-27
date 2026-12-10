@@ -19,6 +19,7 @@ var _info_panel: Control
 var _menu_box: VBoxContainer
 var _settings: SettingsPanel
 var _match_setup: MatchSetupPanel
+var _tagline: Label
 var _bindings: KeyBindingsPanel
 var _controls: PanelContainer
 var _players: Array[FootballPlayer] = []
@@ -27,7 +28,10 @@ var _first_button: Button
 
 func _ready() -> void:
 	FootballPlayer.use_avatars = GameSettings.player_models == 1
-	var stadium := StadiumBuilder.new()
+	var stadium := StadiumBuilder.new().configure(DebugCapture.stadium_overrides({
+		"stadium": StadiumStyle.IDS[clampi(GameSettings.stadium, 0, StadiumStyle.IDS.size() - 1)],
+		"time": Atmosphere.TIMES[clampi(GameSettings.time_of_day, 0, 2)],
+		"weather": Atmosphere.WEATHERS[clampi(GameSettings.weather, 0, 3)]}))
 	add_child(stadium)
 	var ball := Ball.new()
 	add_child(ball)
@@ -119,6 +123,7 @@ func _build_ui() -> void:
 	left.add_child(logo)
 	var tag := UITheme.label("THE BEAUTIFUL GAME, ENGINEERED.", 18, UITheme.ACCENT2, 700)
 	left.add_child(tag)
+	_tagline = tag
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 26)
 	left.add_child(spacer)
@@ -147,7 +152,7 @@ func _build_ui() -> void:
 		_settings.focus_first())
 	_menu_button("QUIT", func() -> void: get_tree().quit())
 
-	var foot := UITheme.label("v%s  ·  Phase 3: footballers & animation  ·  original game, fictional clubs and players" % ProjectSettings.get_setting("application/config/version"), 15, UITheme.TEXT_DIM)
+	var foot := UITheme.label("v%s  ·  Phase 4: stadiums & atmosphere  ·  original game, fictional clubs and players" % ProjectSettings.get_setting("application/config/version"), 15, UITheme.TEXT_DIM)
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	foot.offset_left = 96
 	foot.offset_top = -48
@@ -181,6 +186,7 @@ func _build_ui() -> void:
 	# Overlays
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.offset_top = 90.0   # keep overlays clear of the logo
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(cc)
 	_settings = SettingsPanel.new()
@@ -287,6 +293,7 @@ func _show_info(m: Array) -> void:
 
 func _open(panel: Control) -> void:
 	_menu_box.visible = false
+	_tagline.visible = false
 	panel.visible = true
 	if panel == _controls:
 		_controls_body.text = _controls_text()
@@ -299,6 +306,7 @@ func _close_overlays() -> void:
 	_match_setup.visible = false
 	_bindings.visible = false
 	_menu_box.visible = true
+	_tagline.visible = true
 	_first_button.grab_focus()
 
 

@@ -60,7 +60,8 @@ func _ready() -> void:
 	home_team = TeamData.generate("FC Meridian", "MER", Color(0.82, 0.1, 0.16), 27, 78.0)
 	away_team = TeamData.generate("Harbourside Rovers", "HAR", Color(0.12, 0.36, 0.86), 1977, 74.0)
 
-	stadium = StadiumBuilder.new()
+	stadium = StadiumBuilder.new().configure(DebugCapture.stadium_overrides({"stadium": "training", "time": "day", "weather": "clear",
+		"home_color": home_team.primary_color, "away_color": away_team.primary_color, "home_name": home_team.short_name, "away_name": away_team.short_name}))
 	stadium.name = "Stadium"
 	add_child(stadium)
 
@@ -96,6 +97,7 @@ func _ready() -> void:
 	camera.attack_side = 1
 	add_child(camera)
 	camera.make_current()
+	DebugCapture.apply_camera_args(camera)
 
 	hud = HUD.new()
 	add_child(hud)

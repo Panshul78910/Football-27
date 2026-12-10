@@ -8,7 +8,7 @@ signal changed
 const PATH := "user://settings.cfg"
 const QUALITY_NAMES := ["Low", "Medium", "High", "Ultra"]
 const DIFFICULTY_NAMES := ["Amateur", "Professional", "World Class"]
-const CAMERA_NAMES := ["Broadcast", "Pro (behind player)"]
+const CAMERA_NAMES := ["Broadcast", "Pro (behind player)", "Pitch-side", "Aerial"]
 const ZOOM_NAMES := ["Near", "Normal", "Far"]
 ## Real minutes per match (two halves); the clock always shows 90 minutes.
 const MATCH_LENGTHS := [4, 6, 10, 16, 20, 30, 90]
@@ -28,6 +28,10 @@ var best_shooting := 0
 var best_one_v_one := 0
 var match_length := 2          # index into MATCH_LENGTHS
 var auto_switch := true
+var stadium := 0               # index into StadiumStyle.IDS
+var time_of_day := 0           # index into Atmosphere.TIMES
+var weather := 0               # index into Atmosphere.WEATHERS
+var show_intro := true
 ## Per-action binding overrides: action -> {"key": physical keycode, "joy": encoded pad input}
 var bindings := {}
 
@@ -68,6 +72,10 @@ func load_settings() -> void:
 	best_one_v_one = cfg.get_value("records", "one_v_one", best_one_v_one)
 	match_length = cfg.get_value("gameplay", "match_length", match_length)
 	auto_switch = cfg.get_value("gameplay", "auto_switch", auto_switch)
+	stadium = cfg.get_value("match", "stadium", stadium)
+	time_of_day = cfg.get_value("match", "time_of_day", time_of_day)
+	weather = cfg.get_value("match", "weather", weather)
+	show_intro = cfg.get_value("match", "show_intro", show_intro)
 	bindings = cfg.get_value("input", "bindings", {})
 	if typeof(bindings) != TYPE_DICTIONARY:
 		bindings = {}
@@ -90,6 +98,10 @@ func save_settings() -> void:
 	cfg.set_value("records", "one_v_one", best_one_v_one)
 	cfg.set_value("gameplay", "match_length", match_length)
 	cfg.set_value("gameplay", "auto_switch", auto_switch)
+	cfg.set_value("match", "stadium", stadium)
+	cfg.set_value("match", "time_of_day", time_of_day)
+	cfg.set_value("match", "weather", weather)
+	cfg.set_value("match", "show_intro", show_intro)
 	cfg.set_value("input", "bindings", bindings)
 	var err := cfg.save(PATH)
 	if err != OK:

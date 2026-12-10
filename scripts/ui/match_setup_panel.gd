@@ -12,13 +12,17 @@ var _formation: OptionButton
 var _away_formation: OptionButton
 var _length: OptionButton
 var _mode: OptionButton
+var _stadium: OptionButton
+var _time: OptionButton
+var _weather: OptionButton
+var _intro: OptionButton
 const FORMATIONS := ["4-3-3", "4-4-2"]
 
 
 func _ready() -> void:
 	theme = UITheme.get_theme()
 	add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 16, 1, Color(1, 1, 1, 0.08)))
-	custom_minimum_size = Vector2(760, 0)
+	custom_minimum_size = Vector2(1380, 0)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	add_child(v)
@@ -26,7 +30,7 @@ func _ready() -> void:
 	title.add_theme_font_override("font", UITheme.display_font())
 	v.add_child(title)
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 28)
 	grid.add_theme_constant_override("v_separation", 10)
 	v.add_child(grid)
@@ -43,6 +47,10 @@ func _ready() -> void:
 		lengths.append("%d minutes" % m)
 	_length = _option(grid, "Match length", lengths, GameSettings.match_length)
 	_mode = _option(grid, "Mode", ["Play (control your team)", "Watch (AI vs AI)"], 0)
+	_stadium = _option(grid, "Stadium", StadiumStyle.display_names(), clampi(GameSettings.stadium, 0, StadiumStyle.IDS.size() - 1))
+	_time = _option(grid, "Time of day", Atmosphere.TIME_NAMES, clampi(GameSettings.time_of_day, 0, 2))
+	_weather = _option(grid, "Weather", Atmosphere.WEATHER_NAMES, clampi(GameSettings.weather, 0, 3))
+	_intro = _option(grid, "Stadium intro", ["On", "Off"], 0 if GameSettings.show_intro else 1)
 	_format.item_selected.connect(func(i: int) -> void:
 		_formation.disabled = i == 1
 		_away_formation.disabled = i == 1)
@@ -71,13 +79,14 @@ func focus_first() -> void:
 
 func _option(grid: GridContainer, text: String, items: Array, selected: int) -> OptionButton:
 	var l := UITheme.label(text, 22, UITheme.TEXT_DIM, 600)
-	l.custom_minimum_size = Vector2(260, 0)
+	l.custom_minimum_size = Vector2(220, 0)
 	grid.add_child(l)
 	var ob := OptionButton.new()
 	for it in items:
 		ob.add_item(str(it))
 	ob.select(selected)
-	ob.custom_minimum_size = Vector2(400, 46)
+	ob.custom_minimum_size = Vector2(420, 46)
+	ob.clip_text = true
 	grid.add_child(ob)
 	return ob
 
@@ -85,6 +94,10 @@ func _option(grid: GridContainer, text: String, items: Array, selected: int) -> 
 func _start() -> void:
 	AudioBank.play("ui_click", -4.0)
 	GameSettings.match_length = _length.selected
+	GameSettings.stadium = _stadium.selected
+	GameSettings.time_of_day = _time.selected
+	GameSettings.weather = _weather.selected
+	GameSettings.show_intro = _intro.selected == 0
 	GameSettings.save_settings()
 	var away := _away.selected
 	if away == _home.selected:
@@ -97,4 +110,7 @@ func _start() -> void:
 		"away_formation": FORMATIONS[_away_formation.selected],
 		"half_seconds": GameSettings.half_real_seconds(),
 		"human_team": 0 if _mode.selected == 0 else -1,
+		"stadium": StadiumStyle.IDS[_stadium.selected],
+		"time": Atmosphere.TIMES[_time.selected],
+		"weather": Atmosphere.WEATHERS[_weather.selected],
 	})
