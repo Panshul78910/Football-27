@@ -19,15 +19,15 @@ func _to_map(p: Vector3) -> Vector2:
 func _draw() -> void:
 	var s := size
 	draw_rect(Rect2(Vector2.ZERO, s), Color(0.03, 0.08, 0.06, 0.88))
-	var line := Color(1, 1, 1, 0.45)
-	draw_rect(Rect2(Vector2.ZERO, s), line, false, 1.5)
-	draw_line(Vector2(s.x * 0.5, 0), Vector2(s.x * 0.5, s.y), line, 1.0)
-	draw_arc(s * 0.5, FieldDims.CENTRE_CIRCLE_RADIUS / FieldDims.LENGTH * s.x, 0, TAU, 32, line, 1.0)
+	var line := Color(1, 1, 1, 0.6)
+	draw_rect(Rect2(Vector2.ZERO, s), line, false, 2.5)
+	draw_line(Vector2(s.x * 0.5, 0), Vector2(s.x * 0.5, s.y), line, 2.0)
+	draw_arc(s * 0.5, FieldDims.CENTRE_CIRCLE_RADIUS / FieldDims.LENGTH * s.x, 0, TAU, 32, line, 2.0)
 	for side in [-1, 1]:
 		var pa_w := FieldDims.PENALTY_AREA_WIDTH / FieldDims.WIDTH * s.y
 		var pa_d := FieldDims.PENALTY_AREA_DEPTH / FieldDims.LENGTH * s.x
 		var x0 := 0.0 if side < 0 else s.x - pa_d
-		draw_rect(Rect2(Vector2(x0, (s.y - pa_w) * 0.5), Vector2(pa_d, pa_w)), line, false, 1.0)
+		draw_rect(Rect2(Vector2(x0, (s.y - pa_w) * 0.5), Vector2(pa_d, pa_w)), line, false, 2.0)
 	if ctx == null:
 		return
 	for p in ctx.players:

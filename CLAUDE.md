@@ -1,0 +1,63 @@
+# CLAUDE.md — FOOTBALL 27 persistent development instructions
+
+Original 3D football simulation, native Windows, **Godot 4.7.2 stable + GDScript**
+(Forward+ renderer). Offline single player. No paid assets/APIs.
+
+## Golden rules
+1. **Never claim something works without running it.** Use the commands below.
+   Report test output honestly in `TESTING_REPORT.md`.
+2. **No fake features.** Every menu button must lead to real, working behaviour.
+   Unimplemented things are shown as plain text ("in development"), never as buttons.
+3. **Original identity only.** No names, logos, kits, faces, stadiums, audio or UI
+   copied from EA FC, eFootball, Dream League Soccer or any real club/brand.
+   Teams/players are generated fictional data (`TeamData.generate`).
+4. **Assets:** procedural or freely licensed (CC0 / CC-BY / MIT). Record every external
+   asset in `ASSET_MANIFEST.md` *before* committing it.
+5. **Git checkpoint** before substantial changes; commit after each verified step.
+   End commit messages with the `Co-Authored-By` line requested by the session.
+6. Keep `DEVELOPMENT_PROGRESS.md` and `TESTING_REPORT.md` current at the end of every work session.
+
+## Toolchain
+- Godot console exe: `%LOCALAPPDATA%\Programs\Godot\Godot_v4.7.2-stable_win64_console.exe`
+  (override with `$env:GODOT`). Resolved by `tools/godot.ps1`.
+- **Always run Godot through `tools/run_godot.ps1`** (hard timeout; a GDScript error in a
+  `-s` script otherwise hangs forever because `quit()` is never reached).
+
+## Commands (PowerShell, from the project root)
+```powershell
+.\tools\run_tests.ps1                                   # unit tests (fails on any SCRIPT ERROR)
+.\tools\run_godot.ps1 -Timeout 200 -- --headless --import    # (re)import / refresh class cache
+.\tools\run_godot.ps1 -Timeout 250 -- --headless --fixed-fps 120 -- --scene=training --drill=free --bot --quit-frames=9000   # soak test
+.\tools\run_godot.ps1 -Timeout 90 -- -- --scene=training --drill=shooting --bot --capture=tests/output/shot.png --capture-frames=330   # screenshot
+.\tools\smoke_all.ps1                                   # all drills soak + screenshots
+```
+User args after the second `--`: `--scene=menu|training --drill=free|shooting|1v1 --bot
+--capture=PATH --capture-frames=N --quit-frames=N --log-events` (see `scripts/autoload/debug_capture.gd`).
+`--fixed-fps 120` makes headless runs deterministic-rate and faster than real time.
+
+## Architecture (details in TECHNICAL_ARCHITECTURE.md)
+- `scripts/ball/` pure physics (`BallPhysics`, `BallState`, `BallWorld`) — **no scene or autoload
+  references** so unit tests and solvers can use it. Keep it that way.
+- `scripts/gameplay/` `SimContext` owns the deterministic tick order; `PossessionSystem`,
+  `KickPlanner` (intent → trajectory + error), `KickSolver` (inverse trajectory solvers).
+- `scripts/player/` `FootballPlayer` (locomotion + action state machine), `PlayerModel` (visual only).
+- `scripts/ai/` controllers implement `PlayerController.update(p, ctx, dt)` and only write intents.
+- Presentation (`training/`, `ui/`, `world/`, `camera/`) listens to `SimContext.events`.
+- Core classes must not reference autoloads (`GameSettings`, `AudioBank`, …); pass values in.
+
+## Conventions
+- Units: metres, seconds, kg. +X toward the right goal (team 0 attacks +X), +Z toward the
+  broadcast camera, +Y up. Player model faces local +Z (its right side is local −X).
+- Simulation runs in `_physics_process` at 120 Hz; ball uses 3 sub-steps. Visual-only nodes that
+  move in `_process` must set `physics_interpolation_mode = OFF`.
+- Typed GDScript, tabs, `class_name` for reusable types. Avoid inner classes named like native
+  classes (e.g. `Panel` broke compilation — use `NetPanel`).
+- GDScript lambdas capture locals **by value** — use an Array/Dictionary to mutate from a lambda.
+- New gameplay feature ⇒ add/extend a unit test in `tests/` (each test ends with `done()`).
+- Bot/automated runs must never write the player's records or settings that matter.
+
+## Known pitfalls
+- Anchored `Control.position` is absolute; use `HUD.place()` (anchor-relative offsets).
+- PowerShell consumes the first `--`; the second `--` starts Godot user args.
+- Exit-time "ObjectDB instances leaked" warnings in tests come from the `SimContext` ↔ player
+  reference cycle in test teardown (tracked in TESTING_REPORT.md).
