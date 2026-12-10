@@ -6,6 +6,7 @@ extends PlayerController
 
 var aggression := 0.6
 var _tackle_cd := 0.0
+var _engage := 0.0
 var home := Vector3.ZERO
 
 
@@ -29,18 +30,27 @@ func update(p: FootballPlayer, ctx: SimContext, dt: float) -> void:
 		# Stand off beyond the dribbler's touch; tighter when he is slow.
 		var jockey := holder.position + to_goal.normalized() * (2.6 + holder.velocity.length() * 0.25)
 		var dist := (holder.position - p.position).length()
-		steer_to(p, jockey, 0.25, 4.5)
 		p.has_look_target = true
 		p.look_target = holder.position
-		if dist < 3.2 and _tackle_cd <= 0.0 and not p.is_busy():
+		var b := ctx.ball.state.position
+		if _engage > 0.0:
+			# Committed: step in toward the ball and tackle once in reach.
+			_engage -= dt
+			steer_to(p, Vector3(b.x, 0, b.z), 0.1, 99.0)
+			var to_ball := Vector2(b.x - p.position.x, b.z - p.position.z).length()
+			if to_ball < 1.35 and not p.is_busy():
+				p.start_tackle()
+				_engage = 0.0
+				_tackle_cd = 1.3
+			return
+		steer_to(p, jockey, 0.25, 4.5)
+		if dist < 3.6 and _tackle_cd <= 0.0 and not p.is_busy():
 			var cp := holder.control_point()
-			var b := ctx.ball.state.position
 			var loose := Vector2(b.x - cp.x, b.z - cp.z).length()
-			# A heavy touch (well beyond normal close control) invites the tackle.
+			# A heavy touch (well beyond normal close control) invites the challenge.
 			var rate := aggression * 0.7 + (2.5 if loose > 1.3 else 0.0)
 			if ctx.rng.randf() < rate * dt:
-				p.start_tackle()
-				_tackle_cd = 1.3
+				_engage = 0.7
 		return
 
 	if ctx.ball.held_by == null and holder == null:

@@ -426,7 +426,8 @@ func _on_kicked(p: Node3D, kind: int, power: float) -> void:
 		return
 	if kind == KickRequest.Kind.SHOT or kind == KickRequest.Kind.FINESSE_SHOT:
 		shots += 1
-		_attempt_open = true
+		if drill == "free":
+			_attempt_open = true  # drills open attempts themselves at each restart
 		DebugCapture.log_event("shot by %s kind=%s power=%.2f" % [fp.display_name, KickRequest.kind_name(kind), power])
 	elif kind in [KickRequest.Kind.GROUND_PASS, KickRequest.Kind.THROUGH_PASS, KickRequest.Kind.LOB_PASS]:
 		if fp == human:
