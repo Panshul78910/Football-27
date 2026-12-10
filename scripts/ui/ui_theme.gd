@@ -15,19 +15,34 @@ const DANGER := Color(1.0, 0.36, 0.42)
 static var _theme: Theme
 
 
+## Fonts are cached per weight: every new SystemFont re-resolves the Windows
+## font and starts an empty glyph cache, which made each overlay / toast that
+## created labels stall for tens of milliseconds (half-time screen: ~130 ms).
+## Returned fonts are shared — do not modify them.
+static var _fonts := {}
+static var _display: SystemFont
+
+
 static func font(weight: int = 400, italic := false) -> SystemFont:
+	var key := weight * 2 + (1 if italic else 0)
+	if _fonts.has(key):
+		return _fonts[key]
 	var f := SystemFont.new()
 	f.font_names = PackedStringArray(["Segoe UI", "Bahnschrift", "Arial", "sans-serif"])
 	f.font_weight = weight
 	f.font_italic = italic
 	f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	_fonts[key] = f
 	return f
 
 
 static func display_font() -> SystemFont:
+	if _display != null:
+		return _display
 	var f := SystemFont.new()
 	f.font_names = PackedStringArray(["Bahnschrift", "Segoe UI Black", "Segoe UI", "Arial Black", "sans-serif"])
 	f.font_weight = 800
+	_display = f
 	return f
 
 

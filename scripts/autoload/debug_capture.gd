@@ -9,7 +9,8 @@ extends Node
 ##   --capture-frames=N         frame to capture on (default 180)
 ##   --quit-frames=N            quit after N frames (soak tests)
 ##   --log-events               print gameplay events to stdout
-##   --perf                     print FPS / frame timings every 120 frames
+##   --perf                     FPS / frame timings per 240 frames + every hitch, printed at quit
+##   --perf-live                print them as they happen (console printing can itself cause hitches)
 ##   --stadium=ID --time=day|sunset|night --weather=clear|cloudy|rain|fog
 ##   --cam=broadcast|pro|pitch|aerial   gameplay camera mode
 ##   --cam-pos=x,y,z --cam-look=x,y,z [--cam-fov=deg]   pinned inspection camera
@@ -74,21 +75,54 @@ static func _vec(s: String) -> Vector3:
 
 func log_event(text: String) -> void:
 	if log_events:
-		print("[EVENT t=%d] %s" % [_frames, text])
+		var line := "[EVENT t=%d] %s" % [_frames, text]
+		if args.has("perf") and not args.has("perf-live"):
+			_perf_log.append(line)   # keep order with hitch lines, no console I/O mid-run
+		else:
+			print(line)
 
 
 var _perf_max := 0.0
 var _perf_hitches := 0
+## Perf lines are buffered and printed at quit: printing through a piped
+## console can itself block a frame and look like a hitch.
+var _perf_log: PackedStringArray = []
+var _perf_last_us := 0
+
+
+func _perf_out(line: String) -> void:
+	if args.has("perf-live"):
+		print(line)
+	else:
+		_perf_log.append(line)
+
+
+func _flush_perf() -> void:
+	for line in _perf_log:
+		print(line)
+	_perf_log.clear()
 
 
 func _process(dt: float) -> void:
 	_frames += 1
+	if args.has("perf") and _frames == 1:
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	# Wall-clock frame time (dt is fixed under --fixed-fps, which hides hitches).
+	var now_us := Time.get_ticks_usec()
+	var wall := float(now_us - _perf_last_us) / 1000000.0 if _perf_last_us > 0 else dt
+	_perf_last_us = now_us
 	if args.has("perf") and _frames > 30:
+		dt = wall
 		_perf_max = maxf(_perf_max, dt)
 		if dt > 1.0 / 30.0:
 			_perf_hitches += 1
+			var vp := get_viewport().get_viewport_rid()
+			_perf_out("[hitch] frame=%d dt_ms=%.1f process_ms=%.1f physics_ms=%.1f render_cpu_ms=%.1f render_gpu_ms=%.1f setup_ms=%.1f objects=%d" % [_frames, dt * 1000.0,
+				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+				RenderingServer.viewport_get_measured_render_time_cpu(vp), RenderingServer.viewport_get_measured_render_time_gpu(vp),
+				RenderingServer.get_frame_setup_time_cpu(), Performance.get_monitor(Performance.OBJECT_COUNT)])
 		if _frames % 240 == 0:
-			print("[perf] frame=%d fps=%d worst_frame_ms=%.1f hitches(>33ms)=%d draw_calls=%d" % [_frames, Engine.get_frames_per_second(), _perf_max * 1000.0, _perf_hitches, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+			_perf_out("[perf] frame=%d fps=%d worst_frame_ms=%.1f hitches(>33ms)=%d draw_calls=%d" % [_frames, Engine.get_frames_per_second(), _perf_max * 1000.0, _perf_hitches, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 			_perf_max = 0.0
 			_perf_hitches = 0
 	if _capture_path != "" and _frames == _capture_frame:
@@ -104,5 +138,6 @@ func _process(dt: float) -> void:
 		if _quit_frame < 0:
 			get_tree().quit()
 	if _quit_frame > 0 and _frames >= _quit_frame:
+		_flush_perf()
 		print("[DebugCapture] quitting after %d frames" % _frames)
 		get_tree().quit()

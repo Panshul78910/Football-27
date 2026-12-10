@@ -124,9 +124,24 @@ German 41.6k / 35.5k, traditional 10.6k / 8.3k, international 72.2k / 78.5k, tra
   international night rain **71–91 fps**; German day **66–92 fps**; English sunset fog **79–90 fps**;
   training ground **120 fps** (cap). Draw calls 320–430.
   Same command on the pre-Phase-4 build (commit `6b0c4cb`): **91–99 fps** → the new stadiums cost ≈15–20 %.
-- A **~60–75 ms hitch roughly every 240 frames** appears in every 11v11 perf run — including the
-  training ground and the pre-Phase-4 build — so it is not caused by the stadium. Earlier
-  "0 hitches" notes were from shorter runs. Cause not yet found (see known issue 3).
+- **Stutter investigation (2026-12-11).** The "~60–75 ms hitch every ~240 frames" reported after
+  Phase 4 was mostly a **measurement artefact**: `--perf` printed a line every 240 frames through
+  a piped console, and that write could block a frame. `--perf` now buffers everything (per-window
+  stats, every hitch with process / physics / render-CPU / render-GPU times, and `--log-events`
+  lines) and prints at quit; hitch detection uses wall-clock time so it also works under
+  `--fixed-fps`. `--perf-live` restores live printing.
+- One **real** stutter remained, reproducible on every run: **≈130 ms freezes when the half-time
+  and full-time screens open** (deterministic `--headless --fixed-fps 120` runs, 2/2 runs, same
+  moment each time; +~310 objects). Cause: `UITheme.font()` / `display_font()` created a new
+  `SystemFont` per label, so every screen re-resolved the Windows font and rebuilt glyph caches
+  (~36 fonts for the stats screen). Fix: fonts are cached per weight. After the fix: half-time and
+  full-time cause no hitch in headless (2 runs) or windowed runs; open play shows no reproducible
+  spikes (headless game logic: worst frame 6.9 ms after warm-up over 1,800 frames).
+- Residual: isolated 35–50 ms frames (rarely ~75–95 ms) that land on different frames from run to
+  run, with normal script and render times. They were measured while another Godot session was
+  running on the same laptop (shared Arc iGPU; frame rate dropped to 35–60 fps during those runs)
+  and are more frequent with V-Sync on (vsync 10 vs no-vsync 2 per 3,000 frames under load).
+  Treated as environment / present-side, not game code; to be re-measured on an idle machine.
 - `footballer.glb` is 33 MB (52 dense shape keys on every mesh); first load + clip build ≈ 1–2 s.
 
 ## 6. Not tested (honest gaps)
@@ -152,7 +167,7 @@ German 41.6k / 35.5k, traditional 10.6k / 8.3k, international 72.2k / 78.5k, tra
 |---|---|---|---|
 | 1 | Keeper too strong vs. the bot (unit test: 19 saves vs 3 goals from 24 shots ≈ 86 % save rate on target) | Medium | Phase 2 tuning with human play; target 65–70 % |
 | 2 | Exit-time "ObjectDB instances leaked" warnings in test runs (SimContext ↔ player reference cycle in teardown) | Low (tests only) | add `SimContext.dispose()` |
-| 3 | Periodic ~60–75 ms hitch (about every 2–4 s) in 11v11 runs; present before Phase 4 too | Medium | profile (AI think spikes / GC / shader warm-up suspected) |
+| 3 | ~~Periodic hitch~~ fixed: was perf-print artefact + 130 ms half/full-time font rebuild. Residual rare 35–95 ms frames seen only under load from other processes; not re-measured on an idle machine | Low | re-check on an idle machine |
 | 10 | No baked lighting; wet pitch is visual only; spectators are flat cards | Low | by design for runtime-generated stadiums |
 | 4 | Characters are realistic-looking but not photorealistic; authored football clips are stiffer than mocap; no foot IK; no strafe / back-pedal clips | Medium | foot IK, more clips, higher-res textures |
 | 9 | Exit-time "resources still in use" errors (scripts kept alive by the SimContext ↔ player cycle) | Low | same fix as #2 |
