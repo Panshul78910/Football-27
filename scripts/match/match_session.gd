@@ -25,11 +25,14 @@ var _rng := RandomNumberGenerator.new()
 var _switch_cd := 0.0
 var _log_timer := 0.0
 var _bot_continue := -1.0
+var _last_shooter: FootballPlayer = null
+var _last_shot_time := -99.0
 
 
 func _ready() -> void:
 	var router := get_node_or_null("/root/SceneRouter")
 	config = router.match_config.duplicate() if router != null else {}
+	FootballPlayer.use_avatars = GameSettings.player_models == 1
 	_rng.randomize()
 	var home_i: int = config.get("home", 0)
 	var away_i: int = config.get("away", 1)
@@ -216,6 +219,10 @@ func _connect_events() -> void:
 			hud.toast("TACKLE WON" if ok else "MISSED", UITheme.ACCENT if ok else UITheme.DANGER))
 	ev.header.connect(func(_p: Node3D) -> void: AudioBank.play("bounce", -4.0, 1.2))
 	rules.goal_scored.connect(_on_goal)
+	ctx.events.kicked.connect(func(pl: Node3D, kind: int, _power: float) -> void:
+		if kind in [KickRequest.Kind.SHOT, KickRequest.Kind.FINESSE_SHOT, KickRequest.Kind.CHIP_SHOT]:
+			_last_shooter = pl as FootballPlayer
+			_last_shot_time = ctx.time)
 	rules.restart_awarded.connect(_on_restart)
 	rules.foul_called.connect(_on_foul)
 	rules.offside_called.connect(_on_offside)
@@ -277,6 +284,15 @@ func _on_goal(team: int, scorer: Node3D, own_goal: bool) -> void:
 	stadium.excite(1.0)
 	camera.add_shake(1.0)
 	DebugCapture.log_event("GOAL team %d by %s own_goal=%s at %s -> %d-%d" % [team, who, own_goal, rules.clock_text(), rules.score[0], rules.score[1]])
+	# body language: scorers celebrate, the other side drops heads
+	for q: FootballPlayer in ctx.players:
+		var am := q.model as AvatarModel
+		if am == null:
+			continue
+		if q.team_id == team:
+			am.emote("fb_celebrate_point" if q == fp and not own_goal else ("ual1_Dance" if _rng.randf() < 0.25 else "fb_celebrate"), 5.0)
+		else:
+			am.emote("fb_react_concede", 5.0)
 
 
 func _on_restart(kind: int, team: int, spot: Vector3) -> void:
@@ -286,6 +302,11 @@ func _on_restart(kind: int, team: int, spot: Vector3) -> void:
 	if kind in [MatchRules.Restart.THROW_IN, MatchRules.Restart.CORNER, MatchRules.Restart.GOAL_KICK]:
 		hud.toast("%s · %s" % [label, teams[team].short_name], UITheme.TEXT)
 	DebugCapture.log_event("restart %s team %d at (%.1f, %.1f)" % [label, team, spot.x, spot.z])
+	# a shot that went out for a goal kick: the shooter reacts to the miss
+	if kind == MatchRules.Restart.GOAL_KICK and _last_shooter != null and ctx.time - _last_shot_time < 5.0 \
+			and _last_shooter.team_id != team and _last_shooter.model is AvatarModel:
+		(_last_shooter.model as AvatarModel).emote("fb_react_miss", 2.4)
+		_last_shooter = null
 	# The user takes his team's set pieces (except goal kicks).
 	if team == human_team and rules.taker != null and rules.taker.role == FootballPlayer.Role.OUTFIELD:
 		_set_human(rules.taker)

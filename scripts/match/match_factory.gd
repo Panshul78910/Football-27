@@ -29,6 +29,7 @@ static func build(ctx: SimContext, rules: MatchRules, teams: Array, formations: 
 			p.kit_primary = td.keeper_color if keeper else td.primary_color
 			p.kit_shorts = td.keeper_color.darkened(0.5) if keeper else td.shorts_color
 			p.kit_socks = td.keeper_color if keeper else td.socks_color
+			p.kit_def = td.kit("keeper") if keeper else td.outfield_kit()
 			var h := hash(p.display_name)
 			p.skin_tone = SKIN_TONES[absi(h) % SKIN_TONES.size()]
 			p.hair_color = HAIR[absi(h / 7) % HAIR.size()]

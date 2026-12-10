@@ -16,6 +16,8 @@ const MATCH_LENGTHS := [4, 6, 10, 16, 20, 30, 90]
 var fullscreen := false
 var vsync := true
 var quality := 2
+## 1 = rigged MakeHuman-based footballers, 0 = light primitive bodies.
+var player_models := 1
 var camera_mode := 0
 var camera_zoom := 1
 var master_volume := 0.8
@@ -55,6 +57,7 @@ func load_settings() -> void:
 	fullscreen = cfg.get_value("display", "fullscreen", fullscreen)
 	vsync = cfg.get_value("display", "vsync", vsync)
 	quality = cfg.get_value("display", "quality", quality)
+	player_models = cfg.get_value("display", "player_models", player_models)
 	camera_mode = cfg.get_value("gameplay", "camera_mode", camera_mode)
 	camera_zoom = cfg.get_value("gameplay", "camera_zoom", camera_zoom)
 	difficulty = cfg.get_value("gameplay", "difficulty", difficulty)
@@ -76,6 +79,7 @@ func save_settings() -> void:
 	cfg.set_value("display", "fullscreen", fullscreen)
 	cfg.set_value("display", "vsync", vsync)
 	cfg.set_value("display", "quality", quality)
+	cfg.set_value("display", "player_models", player_models)
 	cfg.set_value("gameplay", "camera_mode", camera_mode)
 	cfg.set_value("gameplay", "camera_zoom", camera_zoom)
 	cfg.set_value("gameplay", "difficulty", difficulty)

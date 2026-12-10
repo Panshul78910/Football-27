@@ -53,6 +53,7 @@ var rounds_won := 0
 func _ready() -> void:
 	var router := get_node_or_null("/root/SceneRouter")
 	drill = router.drill_id if router != null else "free"
+	FootballPlayer.use_avatars = GameSettings.player_models == 1
 	if not DRILLS.has(drill):
 		drill = "free"
 	_rng.randomize()
@@ -129,6 +130,7 @@ func _spawn(team: TeamData, idx: int, team_id: int, role: FootballPlayer.Role) -
 	p.kit_primary = team.keeper_color if role == FootballPlayer.Role.GOALKEEPER else team.primary_color
 	p.kit_shorts = team.shorts_color if role != FootballPlayer.Role.GOALKEEPER else team.keeper_color.darkened(0.5)
 	p.kit_socks = p.kit_primary
+	p.kit_def = team.kit("keeper") if role == FootballPlayer.Role.GOALKEEPER else team.kit("home")
 	var tones := [Color(0.93, 0.76, 0.62), Color(0.78, 0.58, 0.44), Color(0.55, 0.38, 0.26), Color(0.36, 0.24, 0.16)]
 	var hairs := [Color(0.08, 0.06, 0.05), Color(0.25, 0.15, 0.08), Color(0.55, 0.4, 0.2), Color(0.04, 0.04, 0.04)]
 	var h := hash(p.display_name)

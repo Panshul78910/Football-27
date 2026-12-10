@@ -6,3 +6,4 @@ build/
 # Local test / capture output
 tests/output/
 *.tmp
+__pycache__/

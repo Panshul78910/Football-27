@@ -34,6 +34,7 @@ func _ready() -> void:
 		func(i: int) -> void: gs.fullscreen = i == 1)
 	_check(grid, "V-Sync", gs.vsync, func(b: bool) -> void: gs.vsync = b)
 	_option(grid, "Graphics quality", gs.QUALITY_NAMES, gs.quality, func(i: int) -> void: gs.quality = i)
+	_option(grid, "Player models (next match)", ["Simple", "Detailed"], gs.player_models, func(i: int) -> void: gs.player_models = i)
 	_option(grid, "Camera", gs.CAMERA_NAMES, gs.camera_mode, func(i: int) -> void: gs.camera_mode = i)
 	_option(grid, "Camera distance", gs.ZOOM_NAMES, gs.camera_zoom, func(i: int) -> void: gs.camera_zoom = i)
 	_option(grid, "Difficulty", gs.DIFFICULTY_NAMES, gs.difficulty, func(i: int) -> void: gs.difficulty = i)

@@ -4,6 +4,7 @@ extends CanvasLayer
 const MENU := "res://scenes/main_menu.tscn"
 const TRAINING := "res://scenes/training.tscn"
 const MATCH := "res://scenes/match.tscn"
+const INSPECT := "res://scenes/player_inspect.tscn"
 
 var drill_id := "free"
 ## Exhibition match settings: home / away club index, format, formation,
@@ -12,6 +13,10 @@ var match_config := {"home": 0, "away": 1, "format": "11v11", "formation": "4-3-
 	"away_formation": "4-4-2", "half_seconds": 300.0, "human_team": 0}
 var _fade: ColorRect
 var _busy := false
+
+
+func _exit_tree() -> void:
+	FootballerAvatar.release_caches()
 
 
 func _ready() -> void:
@@ -31,6 +36,10 @@ func goto_menu() -> void:
 func goto_training(drill: String) -> void:
 	drill_id = drill
 	_go(TRAINING)
+
+
+func goto_inspect() -> void:
+	_go(INSPECT)
 
 
 func goto_match(config: Dictionary) -> void:

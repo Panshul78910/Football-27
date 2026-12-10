@@ -18,10 +18,13 @@ control) → 5-a-side → 11v11. `MatchRules` (clock, halves, every restart, off
 advantage, cards, penalties, DOGSO), `TeamBrain` + `OutfieldAI`, `MatchSession`, exhibition
 setup screen, configurable keyboard + gamepad bindings, 45 unit tests. Not yet human-playtested.
 
-## Phase 3 — Realistic characters & animation (next)
-Rigged humanoid pipeline (Blender → glTF/GLB → Godot), body/face customisation for hundreds of
-distinct players, PBR skin and kits with numbers/names, skeletal animation with blending and IK
-synchronised to gameplay contact frames, LODs, player inspection screen.
+## Phase 3 — Realistic characters & animation ✅ (2026-12-10)
+Blender 5.3 + MPFB (MakeHuman, CC0) headless pipeline → one shape-keyed, rigged GLB; `CharacterLook`
+generates hundreds of distinct original players; generated kits with names/numbers; skin/hair/kit
+shaders; Quaternius CC0 locomotion retargeted to Godot's humanoid profile + 21 authored football
+clips with mirrors, contact-synced to the simulation; ball-tracking head; distance-based detail;
+Squad Viewer. Remaining for later: foot IK, strafe/back-pedal and turn clips, in-play facial
+expressions, higher-resolution textures, smaller GLB (sparse shape keys).
 
 ## Phase 4 — Feel, balance & rules depth
 1. Human playtesting with keyboard + gamepad; tune AI pass frequency, shot volume, keeper save rate

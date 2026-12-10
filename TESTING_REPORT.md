@@ -14,7 +14,7 @@ Arc 140V, window 1600×900 (UI authored at 1920×1080).
 .\tools\run_godot.ps1 -Timeout 150 -- --disable-vsync -- --scene=training --drill=free --bot --perf --quit-frames=3000   # frame timing
 ```
 
-## 2. Unit tests — 45 / 45 passing
+## 2. Unit tests — 48 / 48 passing
 | Suite | Tests | What is verified |
 |---|---|---|
 | test_ball_physics | 12 | free-fall time (10 m in 1.42–1.48 s), grass rebound ratio 0.30–0.55, drag (30 m/s loses 15–35 % in 1 s), Magnus direction + size (1–5 m bend over 20 m), topspin dips vs backspin floats, skid→roll transition, 3-D roll == 1-D model (±2 %), roll distances, post rebound, net keeps the ball in goal, side netting, determinism |
@@ -22,6 +22,8 @@ Arc 140V, window 1600×900 (UI authored at 1920×1080).
 | test_rules_and_team | 6 | goal-line rule (whole ball), out of play, penalty area, formation positions (256 checks), deterministic squads, attribute effects |
 | test_player_and_ai | 5 | acceleration/top speed, sprint dribble + 90° turn keeps the ball, 18 m pass received, shots vs keeper, defender dispossesses a dribbler |
 | test_match | 17 | throw-in award/spot/taker holds ball/back in play; goal kick vs corner by last touch, goal-area spot, opponents out of the box, 9.15 m at corners; goal + own goal scoring, kick-off positions (own halves, outside the circle); offside called on receiving, onside not called, no offside from a throw-in; foul → free kick at the spot + yellow, 9.15 m, second yellow → sent off, foul in box → penalty with legal positions + keeper on line; DOGSO → red; clock: waits for kick-off, half-time after 45+stoppage, ends swap, 2nd-half kick-off by other team, full-time 90+N; interception changes possession; chip clears a keeper 5 m out (6/6 goals); cross lands in the box near the striker; header redirects ball to goal; slide tackle wins ball from the front / fouls from behind; 45 m/s shots never penetrate the post; key rebinding swaps conflicts + resets; 180 s AI 11v11 and 90 s 5v5 flow checks (passing, completion ≥ 50 %/45 %, live ball > 60 %, no restart stall > 10 s, nobody leaves the stadium) |
+
+| test_characters | 3 | look generation deterministic, 300 seeds → ≥ 295 distinct, ≥ 5 hairstyles, ≥ 3 ethnic backgrounds, heights sane; GLB has the humanoid skeleton, all body/kit/hair meshes, ≥ 50 shape keys on the body and the same keys on the kit, look weights applied, exactly one hairstyle visible; all 21 football clips + mirrors exist, contact times inside the clips, grounded clips keep a foot within 4 cm of the floor at 12 sampled moments, backswing lifts the foot, kicking foot in front of the body at contact (both feet) |
 
 Runner safety: a test passes only if it reaches its final `done()`, makes ≥ 1 assertion and
 no assertion fails; the PowerShell wrapper also fails the run on any `SCRIPT ERROR`.
@@ -48,6 +50,14 @@ All three: **0 script errors, 0 timeouts** (smoke_all.ps1 exit code 0).
 - Bug found by the clock test: `start_second_half()` did not roll new stoppage time → fixed.
 - Clock ran while waiting for a kick-off (seen in a human-mode capture: 01:09 before kick-off) → fixed + tested.
 
+## 3c. Phase 3 character runs
+- smoke_all (3 drills + 4 captures) with the detailed players: **0 script errors**, all captures OK.
+- Full bot 11v11 match soak (`--half-seconds=40`) with 22 detailed players: KO → HT → FT, **0 script errors**.
+- Bug found by a test: the skeleton's cached global bone poses were stale right after seeking an
+  animation, so the first grounding test passed vacuously and the run-speed calibration read wrong
+  values (sprint "slower" than jog). Fixed by computing poses from the local bone chain
+  (`FootballAnims.pose_global`); the test now also checks the pose actually changes.
+
 ## 4. Visual inspection (rendered captures in `tests/output/`, git-ignored)
 Reviewed: main menu (live stadium, idle players, UI), free training (goal announcement,
 keeper dive), shooting challenge (timer, HUD), 1v1; Phase 2: exhibition setup, key-binding screen,
@@ -62,12 +72,30 @@ settings, 11v11 kick-off (human mode), corner, free kick with wall, penalty. Iss
 - Radar translucent over bright areas, thin lines vanishing at UI scale → opaque, thicker lines.
 - Anchored HUD panels used absolute `position` (would be off-screen) → anchor offsets.
 
+Phase 3 (Squad Viewer / match captures), problems found by looking at renders and fixed:
+- Exploding body/kit geometry: shape-key deltas were captured on top of each other → keys now captured
+  from separately generated humans (max delta 1.3 m → ≤ 11 cm).
+- Eyes, teeth and hair floating off the face (attachments not following face keys) → bound with
+  Surface Deform to the full base mesh.
+- Black eyes → PNG with alpha + alpha scissor; red-looking brown irises desaturated.
+- Saw-tooth kit hems → hem loops flattened onto best-fit planes; socks poking through boots → socks stop at the ankle.
+- Boots that showed toes → closed boots built from the foot's convex hull, shrink-wrapped and skinned.
+- "Claw" hands (finger roll mismatch in retargeting) → finger tracks dropped, relaxed procedural curl.
+- Goatee running down the neck → chin found from the geometry, beard zone stops under the jaw.
+- Glossy "plastic" black hair → strand variation, lower specular; three unsuitable styles removed.
+- No name/number on shirts and stripes drawn as hoops → glTF flips V; the kit shader now un-flips UV2.
+- Low dive with the head in the turf, slide lying flat → poses corrected.
+
 ## 5. Performance
 - Frame timing, free drill, High quality, V-Sync off: **120 fps** sustained, worst frame 8.3 ms in
   11 of 12 two-second windows; **one 50 ms hitch in 3,000 frames** (first large announcement /
   glyph + pipeline warm-up suspected — not yet confirmed).
 - Micro-benchmarks: `BallPhysics.step` 0.012 ms; 3 s prediction 0.95 ms; ground-pass solve
   2.9 ms; lofted 0.76 ms; driven shot 0.38 ms; curled shot 1.0 ms.
+
+- Phase 3, 11v11 with 22 detailed players, 1600×900, High: **≈95–115 fps**, worst frame 13–20 ms,
+  0 hitches > 33 ms in 1,200-frame runs (one 66 ms hitch seen once while tuning the LOD distance).
+- `footballer.glb` is 33 MB (52 dense shape keys on every mesh); first load + clip build ≈ 1–2 s.
 
 ## 6. Not tested (honest gaps)
 - **No human playtesting yet** of input feel or of a full match played by a person (keyboard or
@@ -79,6 +107,10 @@ settings, 11v11 kick-off (human mode), corner, free kick with wall, penalty. Iss
 - Audio was synthesised and played without errors, but not listened to by a human.
 - Low/Medium/Ultra quality performance not measured; no other GPUs tested.
 - Main-menu button navigation was not driven automatically (scene start-up verified only).
+- Goal celebrations / conceded / missed-shot reactions are wired to match events but were not seen in a
+  capture of a real goal (clips themselves were rendered in the Squad Viewer).
+- Character animation was judged from still frames and short captures, not from video playback.
+- Whether Godot generated mesh LODs for the shape-keyed meshes was not verified.
 
 ## 7. Known issues
 | # | Issue | Severity | Plan |
@@ -86,7 +118,8 @@ settings, 11v11 kick-off (human mode), corner, free kick with wall, penalty. Iss
 | 1 | Keeper too strong vs. the bot (unit test: 19 saves vs 3 goals from 24 shots ≈ 86 % save rate on target) | Medium | Phase 2 tuning with human play; target 65–70 % |
 | 2 | Exit-time "ObjectDB instances leaked" warnings in test runs (SimContext ↔ player reference cycle in teardown) | Low (tests only) | add `SimContext.dispose()` |
 | 3 | One ~50 ms first-time hitch observed | Low | warm up fonts/materials during the fade-in |
-| 4 | Player bodies are primitive meshes with procedural animation; no faces beyond eyes/nose/hair | High (visual target) | Phase 2 rigged CC0 characters |
+| 4 | Characters are realistic-looking but not photorealistic; authored football clips are stiffer than mocap; no foot IK; no strafe / back-pedal clips | Medium | foot IK, more clips, higher-res textures |
+| 9 | Exit-time "resources still in use" errors (scripts kept alive by the SimContext ↔ player cycle) | Low | same fix as #2 |
 | 5 | AI teams pass far less often than real teams (~30 passes per 13 game-minutes) and dribble more; few shots | Medium | tune pass baseline / support positions with playtesting |
 | 7 | Laws not implemented: handball, back-pass, keeper 6-second, double touch, throw-in directly into goal, substitutions, injuries | Medium | later phase |
 | 8 | Set-piece shapes are snapped into place (hidden by a cut) rather than walked into | Low | presentation choice |

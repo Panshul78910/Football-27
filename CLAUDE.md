@@ -35,6 +35,12 @@ User args after the second `--`: `--scene=menu|training|match --drill=free|shoot
 --capture=PATH --capture-frames=N --quit-frames=N --log-events --format=11v11|5v5 --half-seconds=N
 --force-restart=corner|freekick|penalty|throwin --menu-panel=match|bindings|controls|settings`
 (see `scripts/autoload/debug_capture.gd`).
+Inspect args: `--scene=inspect --inspect-club=N --inspect-player=N --inspect-kit=home|away|keeper
+--inspect-view=body|face|back|boots|hand --inspect-yaw=DEG --inspect-anim=CLIP --inspect-time=S --inspect-hair=STYLE`.
+Clip contact sheet: `.\tools\pose_sheet.ps1 -Anim fb_kick -Times 0,0.24,0.4 -Yaw 90`.
+Character rebuild (Blender 5.3 + MPFB, ~40 s), then `--import`:
+`& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --python tools/blender/build_character.py -- assets/characters/footballer.glb`
+(textures: `python tools/blender/prepare_textures.py assets/characters/textures`). Shape-key sanity: `tools/blender/check_keys.py`.
 AI match diagnostic: `.\tools\run_godot.ps1 -Timeout 400 -- --headless -s res://tests/diag_match.gd -- --seconds=180 --seed=11`.
 `--fixed-fps 120` makes headless runs deterministic-rate and faster than real time.
 
@@ -61,6 +67,16 @@ AI match diagnostic: `.\tools\run_godot.ps1 -Timeout 400 -- --headless -s res://
 - GDScript lambdas capture locals **by value** — use an Array/Dictionary to mutate from a lambda.
 - New gameplay feature ⇒ add/extend a unit test in `tests/` (each test ends with `done()`).
 - Bot/automated runs must never write the player's records or settings that matter.
+
+## Characters
+- `FootballerAvatar` + `CharacterLook` + `FootballAnims` + `AvatarModel` (subclass of `PlayerModel`).
+  `FootballPlayer.use_avatars` is off in unit tests (no GLB load); sessions set it from settings.
+- Football clip poses are Euler degrees in character space (+X left, +Y up, +Z forward), right foot;
+  `_m` clips are mirrored. Contact moments live in `FootballAnims.CONTACT`.
+- Read posed bones with `FootballAnims.pose_global()` — `get_bone_global_pose()` can be stale right
+  after an AnimationPlayer seek.
+- glTF flips V: UV2 "UVKit" height is `1 - UV2.y`.
+- Deleting `.godot/imported/<file>-*` forces a reimport when only a bone map `.tres` changed.
 
 ## Known pitfalls
 - Anchored `Control.position` is absolute; use `HUD.place()` (anchor-relative offsets).

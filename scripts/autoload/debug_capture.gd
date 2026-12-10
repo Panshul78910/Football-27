@@ -34,6 +34,8 @@ func _ready() -> void:
 	if args.get("scene", "") == "training":
 		SceneRouter.drill_id = args.get("drill", "free")
 		get_tree().change_scene_to_file.call_deferred(SceneRouter.TRAINING)
+	elif args.get("scene", "") == "inspect":
+		get_tree().change_scene_to_file.call_deferred(SceneRouter.INSPECT)
 	elif args.get("scene", "") == "match":
 		SceneRouter.match_config["format"] = args.get("format", "11v11")
 		SceneRouter.match_config["half_seconds"] = float(args.get("half-seconds", "300"))

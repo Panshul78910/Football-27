@@ -2,6 +2,7 @@ extends Node3D
 ## Front end: live stadium with an orbiting camera behind the menu UI.
 ## Every button leads to implemented functionality (no placeholders).
 
+const SQUAD_INFO := ["squads", "SQUAD VIEWER", "Inspect every generated footballer up close: rotate the 3D model, look at faces, hair, kits (home / away / keeper), boots and body proportions, and preview the animations."]
 const MATCH_INFO := ["match", "EXHIBITION MATCH", "Full football match against an AI side: 11 v 11 or 5-a-side, kick-offs, throw-ins, corners, goal kicks, free kicks, penalties, offside, fouls and cards, half-time and full-time. Play or watch AI vs AI."]
 const MODES := [
 	["free", "TRAINING GROUND", "Free practice with an AI teammate against a reactive goalkeeper. Pass, dribble, shoot, switch players. Tracks goals, shots and pass accuracy."],
@@ -25,6 +26,7 @@ var _first_button: Button
 
 
 func _ready() -> void:
+	FootballPlayer.use_avatars = GameSettings.player_models == 1
 	var stadium := StadiumBuilder.new()
 	add_child(stadium)
 	var ball := Ball.new()
@@ -40,6 +42,7 @@ func _ready() -> void:
 		p.kit_primary = td.primary_color
 		p.kit_shorts = td.shorts_color
 		p.kit_socks = td.primary_color
+		p.kit_def = td.kit("home")
 		p.position = s[2]
 		p.facing = (s[3] as Vector3).normalized()
 		p.rotation.y = atan2(p.facing.x, p.facing.z)
@@ -135,13 +138,16 @@ func _build_ui() -> void:
 		b.mouse_entered.connect(_show_info.bind(m))
 		if _first_button == null:
 			_first_button = b
+	var sq := _menu_button(SQUAD_INFO[1], func() -> void: SceneRouter.goto_inspect())
+	sq.focus_entered.connect(_show_info.bind(SQUAD_INFO))
+	sq.mouse_entered.connect(_show_info.bind(SQUAD_INFO))
 	_menu_button("CONTROLS", func() -> void: _open(_controls))
 	_menu_button("SETTINGS", func() -> void:
 		_open(_settings)
 		_settings.focus_first())
 	_menu_button("QUIT", func() -> void: get_tree().quit())
 
-	var foot := UITheme.label("v%s  ·  Phase 2: match engine  ·  original game, fictional clubs and players" % ProjectSettings.get_setting("application/config/version"), 15, UITheme.TEXT_DIM)
+	var foot := UITheme.label("v%s  ·  Phase 3: footballers & animation  ·  original game, fictional clubs and players" % ProjectSettings.get_setting("application/config/version"), 15, UITheme.TEXT_DIM)
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	foot.offset_left = 96
 	foot.offset_top = -48

@@ -98,13 +98,38 @@ result (unit-tested for the ball). This is the base for replays and future netwo
   headless soak tests (gameplay event log) and rendered screenshots.
 - `tools/run_godot.ps1` enforces timeouts.
 
+## 7b. Characters (`scripts/characters/`, `tools/blender/`)
+- **Build (offline, Blender headless):** `tools/blender/build_character.py` creates the MakeHuman base
+  human with MPFB, captures each macro key from a *separately generated* human (so deltas never stack),
+  adds face/expression targets, attaches eyes/brows/lashes/teeth/tongue/hairs and binds them to the
+  body's keys with Surface Deform, adds the `game_engine` rig, then `kit.py` generates kit pieces from
+  body regions (smoothed, hems flattened, solidified, UV2 "UVKit" = rest-space coordinates), boots
+  from the foot hull, paints face zones (vertex colours) and exports `assets/characters/footballer.glb`.
+  `prepare_textures.py` copies/resizes the CC0 textures. Rebuild:
+  `blender -b --python tools/blender/build_character.py -- assets/characters/footballer.glb`.
+- **Import:** BoneMap + `SkeletonProfileHumanoid` retarget on the character GLB and both animation
+  GLBs (`assets/characters/bonemap_*.tres`): unique `%GeneralSkeleton`, finger tracks dropped.
+- **Runtime:** `FootballerAvatar` instantiates the GLB, applies a `CharacterLook` (shape weights, hair /
+  brow visibility, skin/eye/hair materials) and a kit dictionary (`TeamData.kit()`; name/number are
+  rendered into a SubViewport texture). `FootballAnims` builds the football clips once from key poses
+  given in character space (+X left, +Y up, +Z forward), mirrors them, and solves hip height per key
+  so a foot stays on the ground. `AvatarModel` (subclass of `PlayerModel`, same API) drives it from
+  `FootballPlayer` state: locomotion rate from measured clip foot speed, action clips started so their
+  `CONTACT` frame meets the simulation's contact time, emotes from `MatchSession` events,
+  `LookAtModifier3D` on the head, close-up detail within 6 m of the camera.
+- `FootballPlayer.use_avatars` (static) picks the model; sessions set it from the "Player models"
+  setting; unit tests leave it off. Note glTF stores V flipped: `kit_cloth.gdshader` un-flips UV2.
+
 ## 8. Directory map
 ```
 project.godot  icon.svg  *.md
-scenes/            main_menu.tscn, training.tscn, match.tscn
+scenes/            main_menu.tscn, training.tscn, match.tscn, player_inspect.tscn
 scripts/core       field_dims.gd
 scripts/ball       ball.gd, ball_state.gd, ball_physics.gd, ball_world.gd
 scripts/player     football_player.gd, player_model.gd, player_attributes.gd
+scripts/characters character_look.gd, footballer_avatar.gd, football_anims.gd, avatar_model.gd
+assets/characters  footballer.glb, bonemap_*.tres, textures/   (CC0-derived, see ASSET_MANIFEST)
+assets/animations  ual1.glb, ual2.glb                            (Quaternius CC0)
 scripts/gameplay   sim_context.gd, sim_events.gd, possession_system.gd,
                    kick_request.gd, kick_planner.gd, kick_solver.gd
 scripts/ai         player_controller.gd, human_controller.gd, support_ai.gd,
@@ -114,10 +139,11 @@ scripts/team       formation.gd, team_data.gd, club_library.gd
 scripts/world      stadium_builder.gd
 scripts/camera     camera_rig.gd
 scripts/ui         ui_theme.gd, hud.gd, minimap.gd, main_menu.gd, pause_menu.gd, settings_panel.gd,
-                   match_setup_panel.gd, key_bindings_panel.gd
+                   match_setup_panel.gd, key_bindings_panel.gd, player_inspect.gd
 scripts/training   training_session.gd
 scripts/autoload   game_settings.gd, scene_router.gd, audio_bank.gd, debug_capture.gd
-shaders/           pitch, ball, net, crowd, led_board
+shaders/           pitch, ball, net, crowd, led_board, character_skin, character_hair, kit_cloth
 tests/             run_tests.gd, test_base.gd, test_*.gd   (output/ is git-ignored)
-tools/             godot.ps1, run_godot.ps1, run_tests.ps1, smoke_all.ps1
+tools/             godot.ps1, run_godot.ps1, run_tests.ps1, smoke_all.ps1, pose_sheet.ps1
+tools/blender      build_character.py, kit.py, prepare_textures.py, check_keys.py, inspect_glb.py
 ```

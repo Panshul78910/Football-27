@@ -28,6 +28,11 @@ var kit_shorts := Color.WHITE
 var kit_socks := Color(0.85, 0.1, 0.15)
 var skin_tone := Color(0.78, 0.58, 0.44)
 var hair_color := Color(0.12, 0.08, 0.05)
+## Full kit description (TeamData.kit()) for the rigged character model.
+var kit_def := {}
+## Visual model: rigged MakeHuman-based footballers (AvatarModel) or the light
+## primitive PlayerModel. Unit tests leave this false (no GLB loading).
+static var use_avatars := false
 
 var ctx: SimContext = null
 var controller: PlayerController = null
@@ -77,7 +82,7 @@ var sent_off := false
 var set_piece_target := Vector3.ZERO
 var has_set_piece_target := false
 
-var model: PlayerModel = null
+var model: PlayerModel = null   # PlayerModel or its rigged subclass AvatarModel
 
 
 func _init() -> void:
@@ -86,7 +91,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	model = PlayerModel.new()
+	model = AvatarModel.new() if use_avatars else PlayerModel.new()
 	model.name = "Model"
 	add_child(model)
 	model.build(self)

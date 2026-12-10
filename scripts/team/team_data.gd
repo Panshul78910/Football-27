@@ -9,6 +9,17 @@ extends Resource
 @export var shorts_color := Color(1, 1, 1)
 @export var socks_color := Color(0.9, 0.1, 0.15)
 @export var keeper_color := Color(0.1, 0.8, 0.3)
+## Home kit pattern: 0 plain, 1 stripes, 2 hoops, 3 halves, 4 sash, 5 pinstripes, 6 gradient.
+@export var pattern := 0
+@export var trim_color := Color(1, 1, 1)
+@export var away_primary := Color(0.95, 0.95, 0.97)
+@export var away_secondary := Color(0.2, 0.2, 0.25)
+@export var away_shorts := Color(0.95, 0.95, 0.97)
+@export var away_pattern := 0
+@export var boot_color := Color(0.05, 0.05, 0.06)
+@export var boot_accent := Color(0.95, 0.95, 0.98)
+## When true the team wears its change kit (set by ClubLibrary.resolve_clash).
+@export var wear_away := false
 @export var formation_id := "4-3-3"
 @export var player_names: PackedStringArray = []
 @export var numbers: PackedInt32Array = []
@@ -18,6 +29,33 @@ const _FIRST := ["Arin", "Teo", "Malik", "Joren", "Ravi", "Luca", "Emre", "Kofi"
 	"Idris", "Mateo", "Yuki", "Bram", "Dario", "Ilan", "Kian", "Oskar", "Rafe", "Tomas", "Zeki", "Ade"]
 const _LAST_A := ["Vel", "Mor", "Kas", "Bren", "Dal", "Tor", "Fen", "Ash", "Rov", "Sel", "Var", "Quin", "Hal", "Ore"]
 const _LAST_B := ["ano", "ström", "ez", "ani", "dell", "ova", "son", "ari", "ito", "ek", "ford", "umi", "ens", "ard"]
+
+
+## Kit description used by FootballerAvatar: kind = "home", "away" or "keeper".
+func kit(kind: String) -> Dictionary:
+	var k := {}
+	match kind:
+		"keeper":
+			k = {"primary": keeper_color, "secondary": keeper_color.darkened(0.35), "trim": Color(0.08, 0.08, 0.1),
+				"shorts": keeper_color.darkened(0.5), "socks": keeper_color, "pattern": 6, "keeper": true,
+				"glove": Color(0.96, 0.96, 0.98), "glove_palm": keeper_color.darkened(0.4)}
+		"away":
+			k = {"primary": away_primary, "secondary": away_secondary, "trim": away_secondary,
+				"shorts": away_shorts, "socks": away_primary, "pattern": away_pattern}
+		_:
+			k = {"primary": primary_color, "secondary": secondary_color, "trim": trim_color,
+				"shorts": shorts_color, "socks": socks_color, "pattern": pattern}
+	var pr: Color = k["primary"]
+	k["text_color"] = Color(0.05, 0.06, 0.1) if pr.get_luminance() > 0.6 else Color(0.98, 0.98, 1.0)
+	var sh: Color = k["shorts"]
+	k["shorts_text"] = Color(0.05, 0.06, 0.1) if sh.get_luminance() > 0.6 else Color(0.98, 0.98, 1.0)
+	k["boot"] = boot_color
+	k["boot_accent"] = boot_accent
+	return k
+
+
+func outfield_kit() -> Dictionary:
+	return kit("away" if wear_away else "home")
 
 
 ## Deterministically generates an original fictional squad.
