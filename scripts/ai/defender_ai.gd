@@ -26,16 +26,18 @@ func update(p: FootballPlayer, ctx: SimContext, dt: float) -> void:
 	if holder != null and holder.team_id != p.team_id:
 		var to_goal := own_goal - holder.position
 		to_goal.y = 0.0
-		var jockey := holder.position + to_goal.normalized() * 1.7
+		# Stand off beyond the dribbler's touch; tighter when he is slow.
+		var jockey := holder.position + to_goal.normalized() * (2.6 + holder.velocity.length() * 0.25)
 		var dist := (holder.position - p.position).length()
 		steer_to(p, jockey, 0.25, 4.5)
 		p.has_look_target = true
 		p.look_target = holder.position
-		if dist < 2.0 and _tackle_cd <= 0.0 and not p.is_busy():
+		if dist < 3.2 and _tackle_cd <= 0.0 and not p.is_busy():
 			var cp := holder.control_point()
 			var b := ctx.ball.state.position
 			var loose := Vector2(b.x - cp.x, b.z - cp.z).length()
-			var rate := aggression * 0.9 + (3.5 if loose > 0.6 else 0.0)
+			# A heavy touch (well beyond normal close control) invites the tackle.
+			var rate := aggression * 0.7 + (2.5 if loose > 1.3 else 0.0)
 			if ctx.rng.randf() < rate * dt:
 				p.start_tackle()
 				_tackle_cd = 1.3

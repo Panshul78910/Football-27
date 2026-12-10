@@ -52,7 +52,9 @@ func update(dt: float) -> void:
 			continue  # too hot to control: body collider deflects it instead
 		if holder != null:
 			# Interception of a loose dribble: must be clearly closer.
-			if p.team_id == holder.team_id or d > _dist_to_ball(holder) - STEAL_MARGIN:
+			# Interception only of a genuinely loose touch; otherwise it takes a tackle.
+			var hd := _dist_to_ball(holder)
+			if p.team_id == holder.team_id or hd < 0.9 or d > hd - STEAL_MARGIN:
 				continue
 		d -= PlayerAttributes.n(p.attributes.strength) * 0.1
 		if d < best_d:

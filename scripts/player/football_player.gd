@@ -366,7 +366,7 @@ func _execute_kick(req: KickRequest) -> void:
 	var res := KickPlanner.plan(self, req, ctx)
 	var was_holder := has_ball()
 	ctx.ball.kick(res.velocity, res.spin, self)
-	kick_ignore_time = 0.28
+	kick_ignore_time = 0.9 if action == Action.THROW else 0.28
 	if was_holder or ctx.possession.holder == self:
 		ctx.possession.force_holder(null)
 	ctx.possession.last_touch = self
@@ -387,7 +387,10 @@ func _resolve_tackle() -> void:
 	var chance := 0.75
 	if holder != null and holder.team_id != team_id:
 		var hd := Vector2(b.x - holder.control_point().x, b.z - holder.control_point().z).length()
-		chance = 0.5 + (attributes.tackling - holder.attributes.dribbling) / 200.0 + hd * 0.35
+		chance = 0.4 + (attributes.tackling - holder.attributes.dribbling) / 200.0 + maxf(0.0, hd - 0.8) * 0.4
+		# Tackling from behind the carrier rarely wins the ball cleanly.
+		if holder.facing.dot((position - holder.position).normalized()) < -0.3:
+			chance -= 0.2
 		chance -= (holder.attributes.strength - attributes.strength) / 400.0
 	chance = clampf(chance, 0.12, 0.95)
 	if ctx.rng.randf() < chance:

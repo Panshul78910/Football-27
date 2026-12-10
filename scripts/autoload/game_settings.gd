@@ -90,6 +90,9 @@ func apply() -> void:
 
 
 func set_record(key: String, value: int) -> bool:
+	var dc := get_node_or_null("/root/DebugCapture")
+	if dc != null and dc.bot:
+		return false  # automated test runs never touch the player's records
 	var improved := false
 	if key == "shooting" and value > best_shooting:
 		best_shooting = value

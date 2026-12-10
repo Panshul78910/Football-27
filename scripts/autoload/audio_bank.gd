@@ -11,6 +11,7 @@ var _pool: Array[AudioStreamPlayer] = []
 var _pool_i := 0
 var _crowd: AudioStreamPlayer
 var _crowd_target_db := -80.0
+var _crowd_active := false
 var _rng := RandomNumberGenerator.new()
 
 
@@ -54,11 +55,17 @@ func play(sound: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 
 
 func set_crowd(active: bool) -> void:
+	_crowd_active = active
 	var settings := get_node_or_null("/root/GameSettings")
 	var vol := 0.6 if settings == null else float(settings.crowd_volume)
 	_crowd_target_db = linear_to_db(maxf(vol, 0.0001)) - 8.0 if active else -80.0
 	if active and not _crowd.playing:
 		_crowd.play()
+
+
+## Re-reads the crowd volume setting.
+func refresh_crowd_volume() -> void:
+	set_crowd(_crowd_active)
 
 
 func _process(dt: float) -> void:

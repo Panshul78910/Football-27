@@ -1,0 +1,87 @@
+class_name PauseMenu
+extends CanvasLayer
+## Pauses the tree; Resume / Restart drill / Settings / Main menu.
+
+signal restart_requested
+
+var _root: Control
+var _menu: VBoxContainer
+var _settings: SettingsPanel
+var _resume: Button
+
+
+func _ready() -> void:
+	layer = 50
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.theme = UITheme.get_theme()
+	add_child(_root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.08, 0.72)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(center)
+	_menu = VBoxContainer.new()
+	_menu.add_theme_constant_override("separation", 12)
+	center.add_child(_menu)
+	var t := UITheme.label("PAUSED", 64, UITheme.ACCENT, 900)
+	t.add_theme_font_override("font", UITheme.display_font())
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_menu.add_child(t)
+	_resume = _button("RESUME", close)
+	_button("RESTART DRILL", func() -> void:
+		close()
+		restart_requested.emit())
+	_button("SETTINGS", _open_settings)
+	_button("MAIN MENU", func() -> void: SceneRouter.goto_menu())
+	_settings = SettingsPanel.new()
+	_settings.visible = false
+	_settings.closed.connect(func() -> void:
+		_settings.visible = false
+		_menu.visible = true
+		_resume.grab_focus())
+	center.add_child(_settings)
+	visible = false
+
+
+func _button(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(380, 60)
+	b.pressed.connect(func() -> void:
+		AudioBank.play("ui_click", -6.0)
+		cb.call())
+	b.mouse_entered.connect(func() -> void: AudioBank.play("ui_hover", -14.0))
+	_menu.add_child(b)
+	return b
+
+
+func _open_settings() -> void:
+	_menu.visible = false
+	_settings.visible = true
+	_settings.focus_first()
+
+
+func open() -> void:
+	visible = true
+	_menu.visible = true
+	_settings.visible = false
+	get_tree().paused = true
+	_resume.grab_focus()
+
+
+func close() -> void:
+	visible = false
+	get_tree().paused = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("pause"):
+		if _settings.visible:
+			_settings.closed.emit()
+		else:
+			close()
+		get_viewport().set_input_as_handled()

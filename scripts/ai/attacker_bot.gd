@@ -31,7 +31,7 @@ func update(p: FootballPlayer, ctx: SimContext, _dt: float) -> void:
 			var kind := KickRequest.Kind.SHOT if ctx.rng.randf() < 0.75 else KickRequest.Kind.FINESSE_SHOT
 			p.request_kick(KickRequest.make(kind, ctx.rng.randf_range(0.5, 0.9), Vector3.ZERO))
 			_shoot_range = ctx.rng.randf_range(14.0, 24.0)
-		elif ctx.nearest_opponent_distance(p) < 3.0 and ctx.rng.randf() < 0.02:
+		elif ctx.nearest_opponent_distance(p) < 3.0 and ctx.rng.randf() < 0.004:  # ~0.5 per second at 120 Hz
 			p.request_kick(KickRequest.make(KickRequest.Kind.KNOCK_ON, 0.5, dir))
 		return
 	if ctx.ball.held_by != null:

@@ -1,0 +1,243 @@
+extends Node3D
+## Front end: live stadium with an orbiting camera behind the menu UI.
+## Every button leads to implemented functionality (no placeholders).
+
+const MODES := [
+	["free", "TRAINING GROUND", "Free practice with an AI teammate against a reactive goalkeeper. Pass, dribble, shoot, switch players. Tracks goals, shots and pass accuracy."],
+	["shooting", "SHOOTING CHALLENGE", "60 seconds. Random spots between 17 and 28 metres. Beat the keeper — top-corner goals count double."],
+	["1v1", "1V1 ATTACK", "Ten attempts to beat a pressing AI defender and the goalkeeper. Tackles, jockeying and 1v1 keeper rushes."],
+]
+
+var _cam: Camera3D
+var _t := 0.0
+var _info_title: Label
+var _info_body: Label
+var _info_best: Label
+var _menu_box: VBoxContainer
+var _settings: SettingsPanel
+var _controls: PanelContainer
+var _players: Array[FootballPlayer] = []
+var _first_button: Button
+
+
+func _ready() -> void:
+	var stadium := StadiumBuilder.new()
+	add_child(stadium)
+	var ball := Ball.new()
+	add_child(ball)
+	ball.place(Vector3(0, 0, 0))
+	var team := TeamData.generate("FC Meridian", "MER", Color(0.82, 0.1, 0.16), 27, 78.0)
+	var rival := TeamData.generate("Harbourside Rovers", "HAR", Color(0.12, 0.36, 0.86), 1977, 74.0)
+	var spots := [[team, 9, Vector3(-0.9, 0, 0.4), Vector3(1, 0, -0.3)], [rival, 10, Vector3(1.2, 0, -0.6), Vector3(-1, 0, 0.4)], [team, 10, Vector3(-3.5, 0, -3), Vector3(1, 0, 0.5)]]
+	for s in spots:
+		var td: TeamData = s[0]
+		var p := FootballPlayer.new()
+		p.setup(FootballPlayer.Role.OUTFIELD, 0 if td == team else 1, td.attributes[s[1]], td.player_names[s[1]], td.numbers[s[1]])
+		p.kit_primary = td.primary_color
+		p.kit_shorts = td.shorts_color
+		p.kit_socks = td.primary_color
+		p.position = s[2]
+		p.facing = (s[3] as Vector3).normalized()
+		p.rotation.y = atan2(p.facing.x, p.facing.z)
+		add_child(p)
+		_players.append(p)
+
+	_cam = Camera3D.new()
+	_cam.fov = 40.0
+	_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_cam)
+	_cam.make_current()
+	_build_ui()
+	AudioBank.set_crowd(true)
+
+
+func _exit_tree() -> void:
+	AudioBank.set_crowd(false)
+
+
+func _process(dt: float) -> void:
+	_t += dt
+	var a := _t * 0.06 + 0.6
+	var r := 15.0 + sin(_t * 0.1) * 3.0
+	_cam.position = Vector3(cos(a) * r, 3.2 + sin(_t * 0.13) * 1.0, sin(a) * r)
+	_cam.look_at(Vector3(0, 0.9, 0), Vector3.UP)
+
+
+func _physics_process(dt: float) -> void:
+	for p in _players:
+		p.post_ball_update(dt)
+
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.theme = UITheme.get_theme()
+	layer.add_child(root)
+
+	# Left gradient for legibility
+	var grad := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(0.03, 0.05, 0.11, 0.95))
+	g.set_color(1, Color(0.03, 0.05, 0.11, 0.0))
+	gt.gradient = g
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(1, 0)
+	grad.texture = gt
+	grad.stretch_mode = TextureRect.STRETCH_SCALE
+	grad.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	grad.offset_right = 1150
+	grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(grad)
+
+	var left := VBoxContainer.new()
+	left.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	left.offset_left = 96
+	left.offset_top = 90
+	left.offset_right = 700
+	left.offset_bottom = -60
+	left.add_theme_constant_override("separation", 10)
+	root.add_child(left)
+
+	var logo_small := UITheme.label("F O O T B A L L", 34, UITheme.TEXT, 800)
+	logo_small.add_theme_font_override("font", UITheme.display_font())
+	left.add_child(logo_small)
+	var logo := UITheme.label("27", 168, UITheme.ACCENT, 900)
+	logo.add_theme_font_override("font", UITheme.display_font())
+	logo.add_theme_constant_override("line_spacing", -40)
+	left.add_child(logo)
+	var tag := UITheme.label("THE BEAUTIFUL GAME, ENGINEERED.", 18, UITheme.ACCENT2, 700)
+	left.add_child(tag)
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, 26)
+	left.add_child(spacer)
+
+	_menu_box = VBoxContainer.new()
+	_menu_box.add_theme_constant_override("separation", 10)
+	left.add_child(_menu_box)
+	for m in MODES:
+		var b := _menu_button(m[1], func() -> void: SceneRouter.goto_training(m[0]))
+		b.focus_entered.connect(_show_info.bind(m))
+		b.mouse_entered.connect(_show_info.bind(m))
+		if _first_button == null:
+			_first_button = b
+	_menu_button("CONTROLS", func() -> void: _open(_controls))
+	_menu_button("SETTINGS", func() -> void:
+		_open(_settings)
+		_settings.focus_first())
+	_menu_button("QUIT", func() -> void: get_tree().quit())
+
+	var foot := UITheme.label("v%s  ·  Phase 1: training build  ·  11v11 matches are in development (see DEVELOPMENT_PLAN.md)" % ProjectSettings.get_setting("application/config/version"), 15, UITheme.TEXT_DIM)
+	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	foot.offset_left = 96
+	foot.offset_top = -48
+	foot.offset_right = 1400
+	foot.offset_bottom = -20
+	root.add_child(foot)
+
+	# Info panel (right)
+	var info := PanelContainer.new()
+	info.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	info.offset_left = -620
+	info.offset_right = -96
+	info.offset_top = 40
+	info.offset_bottom = 330
+	info.add_theme_stylebox_override("panel", UITheme.box(Color(0.05, 0.08, 0.17, 0.82), 16, 1, Color(1, 1, 1, 0.08)))
+	root.add_child(info)
+	var iv := VBoxContainer.new()
+	iv.add_theme_constant_override("separation", 10)
+	info.add_child(iv)
+	_info_title = UITheme.label("", 34, UITheme.ACCENT, 900)
+	_info_title.add_theme_font_override("font", UITheme.display_font())
+	iv.add_child(_info_title)
+	_info_body = UITheme.label("", 20, UITheme.TEXT)
+	_info_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info_body.custom_minimum_size = Vector2(480, 0)
+	iv.add_child(_info_body)
+	_info_best = UITheme.label("", 20, UITheme.ACCENT2, 700)
+	iv.add_child(_info_best)
+
+	# Overlays
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(cc)
+	_settings = SettingsPanel.new()
+	_settings.visible = false
+	_settings.closed.connect(_close_overlays)
+	cc.add_child(_settings)
+	_controls = PanelContainer.new()
+	_controls.visible = false
+	cc.add_child(_controls)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 12)
+	_controls.add_child(cv)
+	var ct := UITheme.label("CONTROLS", 40, UITheme.TEXT, 900)
+	ct.add_theme_font_override("font", UITheme.display_font())
+	cv.add_child(ct)
+	var body := UITheme.label(HUD.HELP_TEXT + "\n\nHold a kick button to charge power; release to strike.\nAim passes and shots with the movement direction.\nKeyboard and Xbox-style gamepads are supported.", 19, UITheme.TEXT)
+	body.add_theme_font_override("font", HUD._mono())
+	cv.add_child(body)
+	var back := Button.new()
+	back.text = "BACK"
+	back.custom_minimum_size = Vector2(220, 52)
+	back.pressed.connect(_close_overlays)
+	cv.add_child(back)
+
+	_show_info(MODES[0])
+	_first_button.grab_focus()
+
+
+func _menu_button(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(460, 62)
+	b.add_theme_font_size_override("font_size", 26)
+	b.add_theme_font_override("font", UITheme.font(800))
+	b.pressed.connect(func() -> void:
+		AudioBank.play("ui_click", -4.0)
+		cb.call())
+	b.mouse_entered.connect(func() -> void: AudioBank.play("ui_hover", -14.0))
+	b.focus_entered.connect(func() -> void:
+		var tw := b.create_tween()
+		tw.tween_property(b, "position:x", 14.0, 0.12))
+	b.focus_exited.connect(func() -> void:
+		var tw := b.create_tween()
+		tw.tween_property(b, "position:x", 0.0, 0.12))
+	_menu_box.add_child(b)
+	return b
+
+
+func _show_info(m: Array) -> void:
+	_info_title.text = m[1]
+	_info_body.text = m[2]
+	match m[0]:
+		"shooting":
+			_info_best.text = "Personal best: %d" % GameSettings.best_shooting
+		"1v1":
+			_info_best.text = "Personal best: %d / 10" % GameSettings.best_one_v_one
+		_:
+			_info_best.text = "Difficulty: %s" % GameSettings.DIFFICULTY_NAMES[GameSettings.difficulty]
+
+
+func _open(panel: Control) -> void:
+	_menu_box.visible = false
+	panel.visible = true
+	if panel == _controls:
+		(_controls.get_child(0).get_child(2) as Button).grab_focus()
+
+
+func _close_overlays() -> void:
+	_settings.visible = false
+	_controls.visible = false
+	_menu_box.visible = true
+	_first_button.grab_focus()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause") and not _menu_box.visible:
+		_close_overlays()
+		get_viewport().set_input_as_handled()

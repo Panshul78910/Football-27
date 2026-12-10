@@ -50,7 +50,9 @@ static func shot_target(kicker: FootballPlayer, req: KickRequest, ctx: SimContex
 		var kz := keeper.position.z if keeper != null else 0.0
 		var gap_neg := kz + FieldDims.GOAL_WIDTH * 0.5
 		var gap_pos := FieldDims.GOAL_WIDTH * 0.5 - kz
-		z = max_z if gap_pos >= gap_neg else -max_z
+		# No aim input: pick the bigger gap, a safe margin inside the post.
+		var safe := FieldDims.GOAL_WIDTH * 0.5 - 0.8
+		z = safe if gap_pos >= gap_neg else -safe
 	var height := 0.35 + req.power * req.power * 1.35
 	if req.kind == KickRequest.Kind.FINESSE_SHOT:
 		height = 0.9 + req.power * 0.7

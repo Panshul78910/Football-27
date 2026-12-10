@@ -138,7 +138,11 @@ func _try_handle(p: FootballPlayer, ctx: SimContext) -> void:
 	if ball.held_by != null or _parry_cd > 0.0:
 		return
 	var bp := ball.state.position
-	if not p.can_use_hands(bp):
+	if not p.can_use_hands(bp) or p.kick_ignore_time > 0.0:
+		return
+	# Never re-gather a ball he just released unless it comes back toward goal.
+	var own := -ctx.attack_side(p.team_id)
+	if ball.last_kicker == p and ball.state.velocity.x * own <= 0.5:
 		return
 	var reach := 0.38 + PlayerAttributes.n(p.attributes.gk_diving) * 0.16 * skill_scale
 	var hands := p.hand_position()
