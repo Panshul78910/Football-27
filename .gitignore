@@ -1,0 +1,8 @@
+# Godot 4 cache / imports
+.godot/
+*.translation
+export_presets.cfg
+build/
+# Local test / capture output
+tests/output/
+*.tmp
