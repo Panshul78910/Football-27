@@ -1,6 +1,20 @@
 # FOOTBALL 27 — Development Progress
 
-Updated 2026-12-11 · Version 0.1.0 · Game modes phase (kick-off, training, shoot-out, tournament, career, custom club, save system) complete as listed below — not yet human-playtested
+Updated 2026-12-11 · Version 0.1.0 · QA audit done (AUDIT_REPORT.md: scores, benchmark, fixes); Windows
+build script and player guide (PLAYING.md) added — not yet human-playtested
+
+## QA audit fixes (2026-12-11)
+- ✅ Keeper dive time limited by distance and diving skill (no more near-100 % saves).
+- ✅ Long-term fatigue: stamina ceiling falls with minutes played; tired players hand over pressing,
+  let fresher team-mates chase and save sprints; substitutes come on fresher.
+- ✅ Back-pass rule (Law 12); AI keeper plays back-passes with his feet.
+- ✅ Extra time (2 × 15 min, change of ends) in knock-out ties, then penalties; "after extra time" in reports.
+- ✅ Cup bye no longer shown as elimination.
+- ✅ Automated / benchmark runs never save settings.
+- ✅ Visuals: beard shader, partial night shadows, softer sunset, controls panel fades after 12 s.
+- ✅ Performance: High uses half-res SSAO and MSAA 2× + FXAA (back-to-back 54 → 74 fps at 1080p).
+- ✅ `tools/benchmark.ps1` (reproducible 11v11 benchmark), `tools/build_windows.ps1` (runnable build),
+  `--seed`, `--quiet`, `--profile`, `--quality`, `--render-scale`, `--vsync`, `--player-models` overrides.
 
 Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 partial · ⬜ not started
 
@@ -222,7 +236,8 @@ Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 par
 
 ## Next actions
 - Play the new modes and drills yourself; tune drill difficulty and the shoot-out keeper from real play.
-- Extra time in knock-out ties; cups inside a career; an AI-to-AI transfer market.
+- Cups inside a career; an AI-to-AI transfer market. (Extra time done in the audit.)
+- Roadmap after the audit: see DEVELOPMENT_PLAN.md "Roadmap after the audit".
 0. Look at the stadiums in person (all 6 styles × 3 times × 4 weathers) and say which look wrong.
 1. Human playtest with keyboard and gamepad; tune pass frequency, shot volume, keeper save rate.
 3. Missing laws listed above.

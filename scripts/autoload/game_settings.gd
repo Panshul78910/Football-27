@@ -152,6 +152,10 @@ func load_settings() -> void:
 
 
 func save_settings() -> void:
+	# Automated runs (bot / background tests / benchmarks) never write the player's settings.
+	var dc := get_node_or_null("/root/DebugCapture")
+	if (dc != null and (dc.bot or dc.args.has("benchmark"))) or OS.get_cmdline_user_args().has("--background"):
+		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("display", "fullscreen", display_mode > 0)
 	cfg.set_value("display", "mode", display_mode)
@@ -223,11 +227,17 @@ func apply() -> void:
 	Engine.max_fps = FPS_LIMITS[clampi(fps_limit, 0, FPS_LIMITS.size() - 1)]
 	var vp := get_viewport()
 	if vp != null:
-		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][clampi(quality, 0, 3)]
-		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality <= 1 else Viewport.SCREEN_SPACE_AA_DISABLED
+		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(quality, 0, 3)]
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality <= 2 else Viewport.SCREEN_SPACE_AA_DISABLED
 		var rs: float = RENDER_SCALES[clampi(render_scale, 0, RENDER_SCALES.size() - 1)]
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if rs < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 		vp.scaling_3d_scale = rs
+	# SSAO: half-resolution, low quality on High (≈5 ms → ≈1.5 ms at 1080p on
+	# the reference Arc iGPU); full quality only on Ultra.
+	RenderingServer.environment_set_ssao_quality(
+		RenderingServer.ENV_SSAO_QUALITY_HIGH if quality >= 3 else RenderingServer.ENV_SSAO_QUALITY_LOW,
+		quality < 3, 0.5, 2 if quality >= 3 else 1, 50.0, 300.0)
+	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
 	var root := get_tree().root if is_inside_tree() else null
 	if root != null:
 		root.content_scale_factor = TEXT_SCALES[clampi(text_scale, 0, TEXT_SCALES.size() - 1)]

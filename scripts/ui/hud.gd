@@ -400,6 +400,22 @@ func set_score(home: int, away: int, clock: String, phase_text: String, added_bo
 	_phase_box.visible = phase_text != ""
 
 
+## Matches: the controls panel shows for the first seconds, then fades out so
+## it does not cover the pitch (H brings it back; the setting is unchanged).
+func auto_hide_help(seconds: float) -> void:
+	if not _help.visible:
+		return
+	get_tree().create_timer(seconds).timeout.connect(func() -> void:
+		if not is_instance_valid(_help) or not _help.visible:
+			return
+		var tw := create_tween()
+		tw.tween_property(_help, "modulate:a", 0.0, 0.6)
+		tw.tween_callback(func() -> void:
+			_help.visible = false
+			_help.modulate.a = 1.0
+			toast("H · CONTROLS", UITheme.TEXT_DIM)))
+
+
 func toggle_help() -> void:
 	_help.visible = not _help.visible
 	var gs := get_node_or_null("/root/GameSettings")

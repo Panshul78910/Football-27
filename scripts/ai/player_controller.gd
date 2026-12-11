@@ -19,7 +19,8 @@ static func steer_to(p: FootballPlayer, target: Vector3, arrive_radius: float = 
 		return
 	var slow := clampf(d / 2.5, 0.25, 1.0)
 	p.move_intent = to / d * slow
-	p.sprint_intent = d > sprint_beyond
+	# Tired players save their sprints for long runs.
+	p.sprint_intent = d > sprint_beyond and (p.stamina > 0.3 or d > sprint_beyond * 2.5)
 
 
 static func look_at_ball(p: FootballPlayer, ctx: SimContext) -> void:

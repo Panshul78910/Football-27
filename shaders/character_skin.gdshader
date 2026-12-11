@@ -32,23 +32,34 @@ void fragment() {
 	vec3 base = texture(albedo_tex, UV).rgb * tint;
 	float beard_zone = zone.r;
 	float xc = zone.b;     // 0 at the face centre line, 1 at the sides
-	float hz = zone.a;     // 0 under the chin, 1 at the nose base
-	float style_mask = 1.0;
+	float edge_n = vnoise(UV * 700.0) - 0.5;   // ragged hair lines, not stencils
+	float hz = zone.a + edge_n * 0.035;   // 0 under the chin, ~0.6 nose base, ~0.85 eyes
+	xc += edge_n * 0.04;
+	// The painted zone runs up to the eyes; facial hair grows below the nose
+	// base (hz ~0.5) on the cheeks, a little higher towards the sideburns.
+	float cheek_line = 0.62 + 0.1 * smoothstep(0.5, 0.95, xc);
+	float lower = 1.0 - smoothstep(cheek_line - 0.04, cheek_line + 0.02, hz);
+	// Lips stay clear (hz ~0.45-0.56 near the centre line).
+	float lips = smoothstep(0.43, 0.46, hz) * (1.0 - smoothstep(0.54, 0.57, hz)) * (1.0 - smoothstep(0.26, 0.34, xc));
+	lower *= 1.0 - lips;
+	float tache = smoothstep(0.54, 0.57, hz) * (1.0 - smoothstep(0.61, 0.64, hz)) * (1.0 - smoothstep(0.3, 0.42, xc));
+	float goatee = (1.0 - smoothstep(0.2, 0.3, xc)) * (1.0 - smoothstep(0.41, 0.45, hz));
+	float style_mask = lower;
 	if (beard_style == 1) {
-		style_mask = (1.0 - smoothstep(0.18, 0.3, xc)) * (1.0 - smoothstep(0.5, 0.65, hz)) * smoothstep(0.08, 0.22, hz);
+		style_mask = goatee;
 	} else if (beard_style == 2) {
-		float goatee = (1.0 - smoothstep(0.18, 0.3, xc)) * (1.0 - smoothstep(0.5, 0.65, hz)) * smoothstep(0.08, 0.22, hz);
-		float tache = smoothstep(0.72, 0.8, hz) * (1.0 - smoothstep(0.55, 0.65, xc));
 		style_mask = max(goatee, tache);
 	} else if (beard_style == 3) {
-		style_mask = smoothstep(0.45, 0.6, xc) * (1.0 - smoothstep(0.6, 0.75, hz)) + (1.0 - smoothstep(0.25, 0.4, hz));
+		style_mask = lower * max(smoothstep(0.5, 0.65, xc), 1.0 - smoothstep(0.12, 0.2, hz));
 	}
 	float strands = vnoise(UV * 2600.0) * 0.6 + vnoise(UV * 900.0) * 0.4;
 	float full = 0.85 * beard_zone * style_mask * beard * smoothstep(0.3, 0.6, strands + beard * 0.3);
-	float shadow = beard_zone * stubble * (0.55 + 0.45 * strands);
+	// Stubble: dark, fine dots of hair under the skin across the whole beard area.
+	float dots = smoothstep(0.45, 0.75, vnoise(UV * 3400.0));
+	float shadow = beard_zone * lower * stubble * (0.45 + 0.55 * dots);
 	float scalp = zone.g * buzz * (0.6 + 0.4 * vnoise(UV * 2200.0));
 	vec3 col = base;
-	col = mix(col, col * mix(vec3(1.0), hair_color.rgb * 2.2 + 0.25, 0.7), clamp(shadow * 0.75, 0.0, 1.0));
+	col = mix(col, mix(col * 0.5, hair_color.rgb + col * 0.2, 0.5), clamp(shadow * 1.05, 0.0, 0.8));
 	col = mix(col, hair_color.rgb, clamp(full + scalp * 0.85, 0.0, 1.0));
 	ALBEDO = col;
 	float pores = (vnoise(UV * 1800.0) - 0.5) * detail;

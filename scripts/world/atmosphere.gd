@@ -46,8 +46,8 @@ static func params(time: String, weather: String) -> Dictionary:
 			p["fog_color"] = Color(0.66, 0.74, 0.86)
 		"sunset":
 			p["key_dir"] = dir_from(24.0, 232.0)
-			p["key_color"] = Color(1.0, 0.68, 0.4)
-			p["key_energy"] = 1.65
+			p["key_color"] = Color(1.0, 0.77, 0.55)   # warm, not saturated: stands kept readable
+			p["key_energy"] = 1.3
 			p["sun_dir"] = dir_from(9.0, 232.0)
 			p["sun_visible"] = true
 			p["sky_top"] = Color(0.17, 0.22, 0.44)
@@ -56,8 +56,8 @@ static func params(time: String, weather: String) -> Dictionary:
 			p["sun_color"] = Color(1.0, 0.62, 0.32)
 			p["halo"] = 1.3
 			p["cloud_cover"] = 0.32
-			p["ambient_energy"] = 0.85
-			p["exposure"] = 1.12
+			p["ambient_energy"] = 0.95
+			p["exposure"] = 1.0
 			p["floodlights"] = 0.65
 			p["stars"] = 0.0
 			p["moon"] = 0.0
@@ -136,6 +136,10 @@ static func apply(p: Dictionary, env: Environment, key: DirectionalLight3D, sky:
 	key.light_color = p["key_color"]
 	key.light_energy = p["key_energy"]
 	key.shadow_blur = p["shadow_blur"]
+	# Floodlights shine from four corners, so at night a stand only throws a
+	# faint shadow; one directional light stands in for them all, so its
+	# shadow is made partial instead of a black band across the touchline.
+	key.shadow_opacity = 0.45 if p["time"] == "night" else (0.85 if p["time"] == "sunset" else 1.0)
 	key.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	sky.set_shader_parameter("top_color", p["sky_top"])
 	sky.set_shader_parameter("horizon_color", p["sky_horizon"])

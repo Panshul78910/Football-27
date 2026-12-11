@@ -258,7 +258,15 @@ func user_alive() -> bool:
 				return true
 			if winner_of(f) != user_team:
 				return false
+	if user_has_bye():
+		return true
 	return _qualified().has(user_team) or not _ko_started()
+
+
+## True when the user's team skips the current knock-out round (a bye).
+func user_has_bye() -> bool:
+	var key := "byes_%d" % current_round()
+	return has_meta(key) and (get_meta(key) as Array).has(user_team)
 
 
 func _ko_started() -> bool:

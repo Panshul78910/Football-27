@@ -156,6 +156,8 @@ func _plan_save(p: FootballPlayer, ctx: SimContext, own_side: int) -> void:
 	var v := ctx.ball.state.velocity
 	if v.x * own_side < 3.0 or ctx.ball.held_by != null:
 		return
+	if p.back_pass_restricted() and not _ball_going_in(ctx, own_side):
+		return   # a back-pass: meet it with the feet, no dive
 	var pred := ctx.ball_prediction()
 	var plane_x := p.position.x
 	var crossing := Vector3.ZERO
@@ -199,7 +201,12 @@ func _plan_save(p: FootballPlayer, ctx: SimContext, own_side: int) -> void:
 		_shuffle_to = Vector3(crossing.x, 0, crossing.z)
 		_has_shuffle = true
 	else:
-		var dive_t := clampf(t_cross, 0.18, 0.6) / clampf(skill_scale, 0.6, 1.4)
+		# A dive has a physical minimum duration: launching takes ~0.25 s and
+		# every metre sideways ~0.14 s more (better divers a little faster).
+		# Shots that arrive sooner beat him unless they are close to his body.
+		var dive_skill := PlayerAttributes.n(p.attributes.gk_diving)
+		var min_t := (0.25 + lateral * lerpf(0.16, 0.12, dive_skill)) / clampf(skill_scale, 0.6, 1.4)
+		var dive_t := maxf(clampf(t_cross, 0.18, 0.6), min_t)
 		p.start_dive(crossing, dive_t)
 
 

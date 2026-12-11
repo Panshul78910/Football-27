@@ -76,6 +76,12 @@ Game modes: drills `--drill=passing|dribbling|freekick|penalty`; `--menu-panel=c
 `--career-demo=MATCHDAYS [--career-club=ID --career-tab=N]`; `--tournament-demo=ROUNDS --tournament-format=league|groups|knockout`;
 `--play-next=N` (bot presses PLAY MATCH in Tournament / Career; flow tests press CONTINUE afterwards); `--shootout-first=0|1`.
 One test suite: `-s res://tests/run_tests.gd -- --suite=test_modes`. Saves: `SaveStore` (tests set `SaveStore.root`).
+Benchmark: `.\tools\benchmark.ps1 -Presets "0,1,2,3" -Seconds 60` (args `--benchmark=S --bench-warmup=S --bench-out=PATH`;
+always with `--quiet` — console logging through the pipe stalls frames). In-memory overrides (never saved):
+`--quality=0..3 --render-scale=0..3 --vsync=0|1 --player-models=0|1`; `--seed=N` (match RNG); `--profile` (SimContext
+per-stage ms); `--inspect-beard=0..5`; `diag_match.gd --stamina`. Windows build: `.\tools\build_windows.ps1 [-Zip]`
+(pck + Godot runtime in `build/FOOTBALL27`, off-screen smoke test). `docs/` has a `.gdignore` (screenshots are not imported).
+`save_settings()` is a no-op in bot / benchmark / `--background` runs — keep it that way.
 
 ## Architecture (details in TECHNICAL_ARCHITECTURE.md)
 - `scripts/ball/` pure physics (`BallPhysics`, `BallState`, `BallWorld`) — **no scene or autoload

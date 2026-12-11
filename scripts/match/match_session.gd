@@ -66,6 +66,8 @@ func _ready() -> void:
 		config.erase("replay_file")
 	FootballPlayer.use_avatars = GameSettings.player_models == 1
 	_rng.randomize()
+	if DebugCapture.args.has("seed"):   # reproducible runs (benchmark, diagnostics)
+		_rng.seed = int(str(DebugCapture.args["seed"]))
 	var home_i: int = config.get("home", 0)
 	var away_i: int = config.get("away", 1)
 	if away_i == home_i:
@@ -115,6 +117,7 @@ func _ready() -> void:
 	add_child(ball)
 	ctx = SimContext.new(ball, _rng.randi())
 	rules = MatchRules.new(ctx, float(config.get("half_seconds", GameSettings.half_real_seconds())))
+	rules.extra_time = knockout and mode != "shootout"
 	# Difficulty = the computer team's decision quality; the user's AI
 	# teammates play at Professional level. Watching: both sides use it.
 	var level := GameSettings.difficulty
@@ -165,6 +168,7 @@ func _ready() -> void:
 	hud.minimap.ctx = ctx
 	hud.minimap.team_colors = [UITheme.team_tint(home.primary_color), UITheme.team_tint(away.primary_color)]
 	hud.setup_match(home.short_name, away.short_name, home.primary_color, away.primary_color)
+	hud.auto_hide_help(12.0)
 
 	pause_menu = PauseMenu.new()
 	pause_menu.restart_label = "RESTART MATCH"
@@ -336,7 +340,23 @@ func _switch_to_best() -> void:
 
 
 # ------------------------------------------------------------------ loop
+var _prof_t := 0.0
+
+
 func _physics_process(dt: float) -> void:
+	if DebugCapture.args.has("profile"):
+		SimContext.profile = true
+		_prof_t += dt
+		if _prof_t >= 10.0:
+			_prof_t = 0.0
+			var n := maxi(1, int(SimContext.prof.get("ticks", 1)))
+			var parts := []
+			for k in SimContext.prof:
+				if k != "ticks":
+					parts.append("%s %.2f" % [k, float(SimContext.prof[k]) / n / 1000.0])
+			print("[profile] ms per tick: ", ", ".join(parts), " | engine physics step %.2f ms, process frame %.2f ms, fps %d" % [
+				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Engine.get_frames_per_second()])
+			SimContext.prof.clear()
 	ctx.camera_basis = camera.global_transform.basis
 	if cinematics.posing:
 		return
@@ -352,7 +372,9 @@ func _physics_process(dt: float) -> void:
 		return   # shoot-out over: the scene waits on the result screen
 	_switch_cd = maxf(0.0, _switch_cd - dt)
 	ctx.tick(dt)
+	var _t0 := Time.get_ticks_usec() if SimContext.profile else 0
 	recorder.record(ctx.time, dt, ctx.players, ball)
+	if SimContext.profile: SimContext._pt("recorder", _t0)
 	if DebugCapture.args.has("test-goal") and not has_meta("test_goal_done") and rules.phase == MatchRules.Phase.PLAYING \
 			and ctx.time >= float(str(DebugCapture.args["test-goal"])):
 		set_meta("test_goal_done", true)
@@ -387,7 +409,7 @@ func _process(dt: float) -> void:
 			phase_text = "FULL-TIME"
 		MatchRules.Phase.GOAL:
 			phase_text = "GOAL"
-	var base := MatchRules.HALF_GAME_SECONDS * rules.half
+	var base := rules.period_base(rules.half)
 	var board := int(rules.stoppage[rules.half - 1] / 60.0) if rules.game_time >= base - 60.0 and rules.game_time <= base else 0
 	if rules.shootout_active and shootout_dir != null:
 		var so := shootout_dir.shootout
@@ -457,6 +479,11 @@ func _connect_events() -> void:
 		if cut:
 			hud.cut_flash())
 	rules.half_time.connect(_on_half_time)
+	rules.extra_time_started.connect(func(period: int) -> void:
+		AudioBank.play("whistle_long", -3.0)
+		hud.announce("EXTRA TIME" if period == 3 else "EXTRA TIME · 2ND HALF", "Level at %d-%d" % [rules.score[0], rules.score[1]] if period == 3 else "Change of ends", UITheme.ACCENT, 2.6)
+		stadium.screen_message("EXTRA TIME", 8.0)
+		DebugCapture.log_event("EXTRA TIME period %d at %d-%d" % [period, rules.score[0], rules.score[1]]))
 	rules.full_time.connect(_on_full_time)
 	rules.ball_in_play.connect(func(kind: int) -> void:
 		DebugCapture.log_event("ball in play from %s" % MatchRules.RESTART_NAMES[kind]))
@@ -662,7 +689,7 @@ func _on_full_time() -> void:
 	AudioBank.play("applause", -2.0)
 	if knockout and rules.score[0] == rules.score[1] and shootout_dir == null:
 		DebugCapture.log_event("FULL-TIME %d-%d (draw in a knock-out tie) %s" % [rules.score[0], rules.score[1], _stats_line()])
-		hud.announce("PENALTIES", "Level after 90 minutes", UITheme.ACCENT, 2.4)
+		hud.announce("PENALTIES", "Level after extra time" if rules.went_to_extra_time else "Level after 90 minutes", UITheme.ACCENT, 2.4)
 		get_tree().create_timer(2.6).timeout.connect(_start_shootout)
 		return
 	var winner := 0 if rules.score[0] > rules.score[1] else (1 if rules.score[1] > rules.score[0] else -1)
@@ -806,7 +833,7 @@ func _audio_update(dt: float) -> void:
 	if rules.half == 2 and rules.minute() >= 85 and not _late_said:
 		_late_said = true
 		voice.event("late", _vctx(null, 0 if rules.score[0] < rules.score[1] else 1))
-	var base := MatchRules.HALF_GAME_SECONDS * rules.half
+	var base := rules.period_base(rules.half)
 	if rules.game_time >= base - 60.0 and rules.game_time <= base and _board_half != rules.half:
 		var mins := int(rules.stoppage[rules.half - 1] / 60.0)
 		_board_half = rules.half
@@ -851,6 +878,8 @@ func _show_overlay(title: String, final: bool) -> void:
 	scr.rules = rules
 	scr.stats = stats
 	scr.pens_text = _pens_text
+	if rules.went_to_extra_time and _pens_text == "":
+		scr.pens_text = "After extra time"
 	var router := get_node_or_null("/root/SceneRouter")
 	if fixture >= 0:
 		scr.caption_text = str(config.get("caption", "Competition match"))

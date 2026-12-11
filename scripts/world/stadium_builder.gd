@@ -289,7 +289,7 @@ func _apply_quality() -> void:
 	_quality = 2 if gs == null else int(gs.quality)
 	var q := _quality
 	sun.shadow_enabled = q >= 1
-	sun.directional_shadow_max_distance = [60.0, 90.0, 130.0, 170.0][q]
+	sun.directional_shadow_max_distance = [60.0, 90.0, 110.0, 170.0][q]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	environment.ssao_enabled = q >= 2
 	environment.ssil_enabled = q >= 3

@@ -155,6 +155,9 @@ func _load_player() -> void:
 	var nm := r.display_name()
 	var gk := r.is_keeper()
 	var look := CharacterLook.from_appearance(db.appearances.get(r.id, {}), gk, r.height_scale(), r.weight_kg / pow(r.height_cm / 100.0, 2.0))
+	if DebugCapture.args.has("inspect-beard"):
+		look.beard_style = clampi(int(str(DebugCapture.args["inspect-beard"])), 0, CharacterLook.BEARD_NAMES.size() - 1)
+		look.beard_density = 0.85
 	if DebugCapture.args.has("inspect-hair"):
 		look.hair = str(DebugCapture.args["inspect-hair"]).replace("none", "")
 	avatar.apply_look(look)

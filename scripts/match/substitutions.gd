@@ -91,6 +91,8 @@ func apply(team: int, p: FootballPlayer, rec: PlayerRecord) -> void:
 	p.setup(p.role, team, rec.to_attributes(), rec.display_name(), rec.shirt_number)
 	MatchFactory.apply_record(p, rec, td)
 	p.stamina = 1.0
+	p.on_since = rules.game_time
+	p.max_stamina = 1.0
 	p.yellow_cards = 0
 	bench[team].erase(rec)
 	used[team] += 1

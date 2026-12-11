@@ -14,6 +14,9 @@ var held_by: Node3D = null
 ## Increments every time the ball is struck; predictors use it to invalidate caches.
 var kick_serial := 0
 var last_kicker: Node3D = null
+## True while the last strike was a deliberate kick (or throw-in) by a player's
+## foot — the back-pass rule then stops his own keeper handling it.
+var foot_pass := false
 
 var _visual: Node3D
 var _mesh: MeshInstance3D
@@ -76,6 +79,7 @@ func kick(vel: Vector3, ang: Vector3, by: Node3D) -> void:
 	if state.position.y < BallPhysics.RADIUS:
 		state.position.y = BallPhysics.RADIUS
 	last_kicker = by
+	foot_pass = false
 	kick_serial += 1
 
 

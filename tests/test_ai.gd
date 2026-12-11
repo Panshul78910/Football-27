@@ -164,8 +164,16 @@ func test_ai_match_metrics() -> void:
 		between(float(s[t]["pass_len"]), 8.0, 35.0, "T%d average pass length" % t)
 		between(float(s[t]["width_def"]), 20.0, 55.0, "T%d defensive width" % t)
 		between(float(s[t]["crowd"]), 0.5, 4.5, "T%d players within 10 m of the ball (no swarming)" % t)
-	check(float(s[0]["line"]) + 3.0 < float(s[1]["line"]), "low block defends deeper than the high press (%.1f vs %.1f m)" % [s[0]["line"], s[1]["line"]])
-	check(float(s[1]["pressure"]) < float(s[0]["pressure"]) + 0.5, "high press gets closer to the carrier (%.1f vs %.1f m)" % [s[1]["pressure"], s[0]["pressure"]])
+	# Tactical identity is judged over two seeds: one short match can be
+	# dominated by one side (a pinned-back high press), which says nothing
+	# about the plan.
+	var s2 := AISim.summary(AISim.run(12, 150.0, {"home-tactics": "Low block", "away-tactics": "High press"}))
+	var line0 := (float(s[0]["line"]) + float(s2[0]["line"])) * 0.5
+	var line1 := (float(s[1]["line"]) + float(s2[1]["line"])) * 0.5
+	var pr0 := (float(s[0]["pressure"]) + float(s2[0]["pressure"])) * 0.5
+	var pr1 := (float(s[1]["pressure"]) + float(s2[1]["pressure"])) * 0.5
+	check(line0 + 3.0 < line1, "low block defends deeper than the high press (%.1f vs %.1f m, 2 seeds)" % [line0, line1])
+	check(pr1 < pr0 + 0.5, "high press gets closer to the carrier (%.1f vs %.1f m, 2 seeds)" % [pr1, pr0])
 	check(int(m["stuck"]) == 0, "no outfield player stands still for 20 s of live play")
 	check(float(m["max_dead"]) < 30.0, "restarts are taken (longest stoppage %.1f s)" % m["max_dead"])
 	check(float(m["ms_per_tick"]) < 4.0, "AI cost per 120 Hz tick %.2f ms" % m["ms_per_tick"])

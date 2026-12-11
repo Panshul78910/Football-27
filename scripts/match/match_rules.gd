@@ -45,6 +45,8 @@ signal restart_ready(cut: bool)
 signal shootout_kick_taken(team: int, taker: Node3D, scored: bool)
 signal half_time
 signal full_time
+## Knock-out ties level after 90 minutes: two 15-minute halves start.
+signal extra_time_started(period: int)
 
 var ctx: SimContext
 ## Formation per team (index = team id).
@@ -60,7 +62,11 @@ var half := 1
 var game_time := 0.0
 ## Game seconds per real second (2700 / real seconds per half).
 var time_scale := 1.0
-var stoppage := PackedFloat32Array([0.0, 0.0])
+var stoppage := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+## Knock-out match: a draw after 90 minutes goes to extra time (halves 3 and 4).
+var extra_time := false
+var went_to_extra_time := false
+const PERIOD_END := [2700.0, 5400.0, 6300.0, 7200.0]
 var first_kickoff_team := 0
 var phase_time := 0.0
 var last_restart: Restart = Restart.NONE
@@ -118,11 +124,16 @@ func is_taker(p: FootballPlayer) -> bool:
 
 
 func half_end_time() -> float:
-	return HALF_GAME_SECONDS * half + stoppage[half - 1]
+	return period_base(half) + stoppage[half - 1]
+
+
+## Game clock at the end of period `h` (1, 2 = normal time; 3, 4 = extra time).
+func period_base(h: int) -> float:
+	return PERIOD_END[clampi(h, 1, 4) - 1]
 
 
 func clock_text() -> String:
-	var base := HALF_GAME_SECONDS * half
+	var base := period_base(half)
 	if game_time > base:
 		var extra := int((game_time - base) / 60.0) + 1
 		return "%d+%d'" % [int(base / 60.0), extra]
@@ -179,6 +190,7 @@ func update(dt: float) -> void:
 	if shootout_active:
 		_update_shootout()
 		return
+	_update_fatigue_caps()
 	# The clock runs through dead balls, but not while waiting for a kick-off.
 	var kick_off_wait := restart == Restart.KICK_OFF and phase in [Phase.SETUP, Phase.WAIT_RESTART]
 	if not kick_off_wait and phase in [Phase.STOPPED, Phase.SETUP, Phase.WAIT_RESTART, Phase.PLAYING, Phase.GOAL]:
@@ -283,7 +295,7 @@ func _enter(ph: Phase) -> void:
 
 
 func _roll_stoppage() -> void:
-	stoppage[half - 1] = 60.0 * float(1 + ctx.rng.randi() % 3)
+	stoppage[half - 1] = 60.0 * float(1 + ctx.rng.randi() % 3) if half <= 2 else 60.0 * float(ctx.rng.randi() % 2)
 
 
 func _check_clock() -> void:
@@ -301,9 +313,32 @@ func _check_clock() -> void:
 	if half == 1:
 		_enter(Phase.HALF_TIME)
 		half_time.emit()
+	elif half == 2 and extra_time and score[0] == score[1]:
+		_start_extra_period(3)
+	elif half == 3:
+		_start_extra_period(4)
 	else:
 		_enter(Phase.FULL_TIME)
 		full_time.emit()
+
+
+## Extra time: a short break is skipped (the match flows on), ends change
+## between the two halves; the team that did not kick off the second half
+## starts the first half of extra time.
+func _start_extra_period(h: int) -> void:
+	half = h
+	went_to_extra_time = true
+	game_time = period_base(h - 1)
+	_roll_stoppage()
+	ctx.team_attack_sides = PackedInt32Array([-ctx.team_attack_sides[0], -ctx.team_attack_sides[1]])
+	if h == 3:
+		for p in ctx.players:
+			p.stamina = minf(p.max_stamina, p.stamina + 0.2)
+	award(Restart.KICK_OFF, first_kickoff_team if h == 3 else 1 - first_kickoff_team, Vector3.ZERO)
+	_setup_restart()
+	_snap_everyone()
+	_enter(Phase.WAIT_RESTART)
+	extra_time_started.emit(h)
 
 
 func _ball_heading_for_goal() -> bool:
@@ -970,3 +1005,12 @@ func _track_possession(dt: float) -> void:
 		t = ctx.possession.last_touch.team_id
 	if t >= 0:
 		stats[t]["possession_time"] += dt
+
+
+## Long-term fatigue: the stamina ceiling falls with minutes played (about
+## 18-34 % over 90 minutes, less for players with high stamina), so late in a
+## match legs are heavy and a substitute is genuinely fresher.
+func _update_fatigue_caps() -> void:
+	for p in ctx.players:
+		var played := clampf((game_time - p.on_since) / (HALF_GAME_SECONDS * 2.0), 0.0, 1.35)
+		p.max_stamina = 1.0 - played * lerpf(0.34, 0.18, PlayerAttributes.n(p.attributes.stamina))

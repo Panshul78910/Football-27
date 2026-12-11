@@ -137,23 +137,31 @@ func update(dt: float) -> void:
 		shape_blend = minf(1.0, shape_blend + dt / live_tactics.attack_transition_time())
 	else:
 		shape_blend = maxf(0.0, shape_blend - dt / 1.3)
+	var pt := SimContext.profile
+	var t := Time.get_ticks_usec() if pt else 0
 	_update_line(dt, poss)
+	if pt: t = SimContext._pt("b.line", t)
 	_think -= dt
 	if _think <= 0.0:
 		_think = THINK_INTERVAL
 		_pick_chaser()
+		if pt: t = SimContext._pt("b.chaser", t)
 		_pick_pressers()
+		if pt: t = SimContext._pt("b.pressers", t)
 		_assign_marks()
+		if pt: t = SimContext._pt("b.marks", t)
 	# Pitch control: a full refresh every ~0.4 s, a row at a time so the cost
 	# is spread evenly over the ticks.
 	_ctrl_acc += dt * GRID_ROWS / 0.4
 	while _ctrl_acc >= 1.0:
 		_ctrl_acc -= 1.0
 		_update_control_row()
+	if pt: t = SimContext._pt("b.control", t)
 	_run_think -= dt
 	if _run_think <= 0.0:
 		_run_think = 0.5
 		_update_runs(poss)
+	if pt: t = SimContext._pt("b.runs", t)
 	_tactic_think -= dt
 	if _tactic_think <= 0.0:
 		_tactic_think = 5.0
@@ -269,6 +277,7 @@ func _pick_chaser() -> void:
 			# A pass meant for this player is his to collect.
 			if p == receiver and ctx.ball.last_kicker != null and (ctx.ball.last_kicker as FootballPlayer).team_id == team_id:
 				t -= 0.35
+			t += maxf(0.0, 0.35 - p.stamina) * 1.5   # an exhausted player lets a fresher one go
 			if t < chaser_time:
 				chaser_time = t
 				chaser = p
@@ -295,6 +304,8 @@ func _pick_pressers() -> void:
 		# Prefer players already goal-side of the carrier.
 		var goal_side := (goal - carrier.position).normalized().dot((p.position - carrier.position).normalized())
 		var score := d - goal_side * 3.0
+		# Share the running: a tired player hands the press to a fresher team-mate.
+		score += pow(maxf(0.0, 0.6 - p.stamina) / 0.6, 2.0) * 14.0
 		if p == presser:
 			score -= 2.5 * profile.press_coordination  # hold the assignment
 		if score < best_score:

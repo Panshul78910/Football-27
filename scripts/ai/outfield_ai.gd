@@ -302,7 +302,9 @@ func _on_ball(p: FootballPlayer, ctx: SimContext, dt: float) -> void:
 		return
 	var prof := brain.profile
 	_decide_cd = ctx.rng.randf_range(prof.decide_interval.x, prof.decide_interval.y)
+	var t0 := Time.get_ticks_usec() if SimContext.profile else 0
 	_decide(p, ctx, dist, pressure)
+	if SimContext.profile: SimContext._pt("c.decide", t0)
 
 
 ## Builds every candidate action with an expected value and picks one.
@@ -316,10 +318,11 @@ func _decide(p: FootballPlayer, ctx: SimContext, dist: float, pressure: float) -
 
 	# --- shoot
 	var xg := _shot_quality(p, ctx, goal, pressure)
-	var shot_min := lerpf(0.02, tac.shot_threshold(), prof.shot_selection)
+	var shot_min := lerpf(0.02, tac.shot_threshold(), prof.shot_selection) * 0.7
 	if dist < 35.0 and xg > shot_min:
-		# A shot that does not score usually gives the ball away.
-		var u_shot := xg - (1.0 - xg) * TeamBrain.POSSESSION_VALUE * 0.5
+		# A shot that does not score usually gives the ball away, but it also
+		# wins corners and rebounds: a modest bonus keeps shot volume realistic.
+		var u_shot := xg * 1.35 + 0.01 - (1.0 - xg) * TeamBrain.POSSESSION_VALUE * 0.5
 		actions.append([u_shot, "shoot", null, "SHOT %.2f" % xg])
 
 	# --- passes
@@ -421,7 +424,7 @@ func _shot_quality(p: FootballPlayer, ctx: SimContext, goal: Vector3, pressure: 
 		var t := clampf(rel.dot(seg) / maxf(len2, 0.01), 0.0, 1.0)
 		if t > 0.02 and (rel - seg * t).length() < 0.9 + t * 1.5:
 			blockers += 1
-	q *= pow(0.55, blockers)
+	q *= pow(0.68, blockers)
 	if pressure < 1.5:
 		q *= 0.75
 	q *= 0.75 + 0.5 * PlayerAttributes.n(p.attributes.shot_skill((goal - p.position).length()))

@@ -3,8 +3,32 @@
 Last full run: **2026-12-11**, Godot 4.7.2 stable, Windows 11, Intel Core Ultra 7 256V /
 Arc 140V, window 1600×900 (UI authored at 1920×1080).
 
+## 0. QA audit (2026-12-11) — summary
+Full audit, scores and benchmark tables: **[AUDIT_REPORT.md](AUDIT_REPORT.md)**. Fixed in this pass: keeper
+dive timing (save rate 86 % → 78 % in the unit test; seeded AI matches score again), long-term fatigue and
+fresh substitutes (known issue #14), back-pass rule, extra time in knock-out ties, cup bye shown as
+elimination, automated runs overwriting the player's settings, beard shader bands, night stand-shadow band,
+over-orange sunset, controls panel covering the pitch, SSAO cost on High (back-to-back: 54 → 74 fps).
+Runs after the fixes (all silent and off-screen):
+- `tools/compile_all.gd`: 0 bad scripts. Unit tests: see §2 (`test_audit` adds 5).
+- `tools/smoke_all.ps1`: 7 drills + 4 captures, exit 0, no script errors.
+- End-to-end presentation flow (pre-match 1–4, goal, replay, half-time, full-time, highlights): OK.
+- Knock-out cup, user team after a first-round bye: PLAY MATCH → pre-match → 0-0 → **extra time (periods 3
+  and 4)** → full-time → shoot-out → CONTINUE → "fixture 2 recorded, round 2": OK.
+- Full 90-minute headless AI matches (`diag_match.gd --half=300 --seconds=700`, seeds 11–16): scores 0-0,
+  2-0, 0-1, 0-1, 1-0, 1-1; shots 1–8 per team. Stamina trace (`--stamina`): lowest outfield stamina in the
+  first half 0.34 (was 0.07).
+- Seeded AI metrics (`ai_sim.gd --seeds=1+2+3 --seconds=600`): 4 goals in 3 runs (was 0); pass completion
+  62–66 %; 0.86 ms per tick.
+- Windows build (`tools/build_windows.ps1`): .pck exported, runtime copied, off-screen smoke match from the
+  built exe OK; a capture from the built exe shows stadium, players and HUD rendered.
+- Benchmark (`tools/benchmark.ps1`, 1080p, AI 11v11, V-Sync off): Low 85 · Medium 79 · High 67–74 · Ultra
+  50 fps average, GPU-bound on all presets (details and caveats in AUDIT_REPORT.md §4).
+
 ## 1. How to reproduce
 ```powershell
+.\tools\benchmark.ps1 -Presets "0,1,2,3" -Seconds 60   # reproducible 11v11 benchmark (JSON in tests/output/bench)
+.\tools\build_windows.ps1 -Zip                          # runnable Windows build in build/FOOTBALL27
 .\tools\run_tests.ps1      # unit tests; non-zero exit on any failure or SCRIPT ERROR
 .\tools\smoke_all.ps1      # 3 drill soaks (75 s simulated each, bot-driven) + 4 screenshots
 .\tools\run_godot.ps1 -Timeout 600 -- --fixed-fps 60 -- --menu-panel=kickoff --bot --flow-test --intro --cutscenes --half-seconds=20 --test-goal=4 --watch-highlights --capture-dir=tests/output/flow --quit-frames=10500   # end-to-end presentation flow
@@ -19,7 +43,10 @@ Arc 140V, window 1600×900 (UI authored at 1920×1080).
 .\tools\run_godot.ps1 -Timeout 200 -- -- --scene=match --stadium=international --time=night --weather=rain --bot --perf --quit-frames=1500
 ```
 
-## 2. Unit tests — 100 / 100 passing
+## 2. Unit tests — 105 / 105 passing
+(`test_audit` adds 5 (2026-12-11): long-term fatigue ceiling and fresh substitutes; a tired presser hands over;
+back-pass cannot be handled and is played with the feet; extra time in knock-out ties only; a user team with
+a cup bye is still in the competition.)
 (`test_modes` adds 14 (2026-12-11): shoot-out order / early finish / sudden death / simulation; engine
 shoot-out kicks; a user keeper's right guess saves and wrong guess concedes; save store round trip,
 backup and corruption recovery; tournament v1 → v2 migration; groups → knock-out; byes, penalties and
@@ -337,19 +364,21 @@ German 41.6k / 35.5k, traditional 10.6k / 8.3k, international 72.2k / 78.5k, tra
 ## 7. Known issues
 | # | Issue | Severity | Plan |
 |---|---|---|---|
-| 1 | Keeper too strong vs. the bot (unit test: 19 saves vs 3 goals from 24 shots ≈ 86 % save rate on target) | Medium | Phase 2 tuning with human play; target 65–70 % |
+| 1 | ~~Keeper too strong~~ improved: dive time limited by distance and diving skill (unit test 18 saves / 5 goals ≈ 78 %); still above the 65–70 % target | Low | tune with human play |
 | 2 | Exit-time "ObjectDB instances leaked" warnings in test runs (SimContext ↔ player reference cycle in teardown) | Low (tests only) | add `SimContext.dispose()` |
 | 3 | ~~Periodic hitch~~ fixed: was perf-print artefact + 130 ms half/full-time font rebuild. Residual rare 35–95 ms frames seen only under load from other processes; not re-measured on an idle machine | Low | re-check on an idle machine |
 | 10 | No baked lighting; wet pitch is visual only; spectators are flat cards | Low | by design for runtime-generated stadiums |
 | 4 | Characters are realistic-looking but not photorealistic; authored football clips are stiffer than mocap; no foot IK; no strafe / back-pedal clips | Medium | foot IK, more clips, higher-res textures |
 | 9 | Exit-time "resources still in use" errors (scripts kept alive by the SimContext ↔ player cycle) | Low | same fix as #2 |
 | 5 | AI pass completion 59–70 % at equal difficulty (real ≈ 80 %); crosses / lofted passes rarely succeed; scoring rates vary widely between short samples | Medium | longer seeded runs, tune receiving / first touch, playtesting |
-| 7 | Laws not implemented: handball, back-pass, keeper 6-second, double touch, throw-in directly into goal, injuries (substitutions added in Phase 5) | Medium | later phase |
+| 7 | Laws not implemented: handball, keeper 6-second, double touch, throw-in directly into goal, in-match injuries (back-pass rule added in the audit) | Medium | later phase |
 | 11 | Engine "Node not inside tree" / "get_node() with absolute paths" errors printed by `test_stadium` (floodlight heads built with `look_at` outside the scene tree); tests pass | Low (tests only) | use `look_at_from_position` / build transforms by hand |
-| 12 | ~~Knock-out cups and shoot-outs missing~~ done; knock-out draws go straight to penalties (no extra time) | Low | add extra time |
+| 12 | ~~Knock-out draws go straight to penalties~~ fixed: extra time (2 × 15 min, change of ends) then penalties | — | — |
 | 18 | Post-match report after a standalone shoot-out shows the empty 0–0 match stats; no shoot-out stats tab | Low | add a shoot-out tab |
 | 19 | Career simplifications: no AI-to-AI transfers (AI clubs only top up squads), no cups inside a career, simulated results from a strength model | Medium | later phase |
-| 14 | A substitute's stamina can drain from 1.0 to 0 in ~18 match minutes (soak 2026-12-11: Tobin Brackden on 55', off 73' at 0.00), much faster than starters; the AI then substitutes the substitute (allowed only at stamina ≤ 0.3) | Medium | investigate stamina drain after `Substitutions.apply` |
+| 14 | ~~Substitute stamina drains to 0 in ~18 minutes~~ fixed: long-term fatigue ceiling by minutes played, fatigue-aware pressing / chasing / sprinting | — | — |
+| 20 | Benchmark numbers vary up to ±30 % between sessions on the shared-memory laptop GPU (other programs, power state); compare back-to-back runs | Low | re-run on an idle machine |
+| 21 | AI pass completion 62–70 % (real ≈ 80 %); 90-minute AI matches average ≈1.2 goals (real ≈2.7) | Medium | tune receiving, shot volume, playtesting |
 | 15 | Short matches (e.g. 45 s halves) give thin report numbers (a handful of passes, few shots) — the stats match the rules counters; 10-minute matches give normal figures | Low | by design |
 | 13 | One shipped keeper (FC Meridian) is rated 86 in a 79-rated XI: a generator outlier, valid but generous | Low | tune generator spread if it matters in play |
 | 8 | Set-piece shapes are snapped into place (hidden by a cut) rather than walked into | Low | presentation choice |

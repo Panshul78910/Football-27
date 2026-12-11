@@ -130,21 +130,39 @@ func _compute_intercept(p: FootballPlayer, max_height: float) -> Array:
 	return [Vector3(last.x, 0, last.z), PRED_DURATION]
 
 
+## Optional per-stage timing (µs totals), filled only while `profile` is true.
+static var profile := false
+static var prof := {}
+
+
+static func _pt(key: String, t0: int) -> int:
+	var now := Time.get_ticks_usec()
+	prof[key] = int(prof.get(key, 0)) + now - t0
+	return now
+
+
 func tick(dt: float) -> void:
 	time += dt
+	var t := Time.get_ticks_usec() if profile else 0
+	var t_start := t
+	var snap := prof.duplicate() if profile else {}
 	for b in brains:
 		b.update(dt)
+	if profile: t = _pt("brains", t)
 	for p in players:
 		if p.controller != null:
 			p.controller.update(p, self, dt)
+	if profile: t = _pt("controllers", t)
 	for p in players:
 		p.integrate(dt)
+	if profile: t = _pt("integrate", t)
 	_separate_players()
 	if rules == null or rules.possession_active():
 		possession.update(dt)
 	_update_body_colliders()
 	ball.state.last_contact = null
 	ball.simulate(dt)
+	if profile: t = _pt("possession+ball", t)
 	# A deflection off a body counts as that player's touch (throw-ins, corners, own goals).
 	var hit := ball.state.last_contact as FootballPlayer
 	if hit != null:
@@ -154,6 +172,15 @@ func tick(dt: float) -> void:
 		rules.update(dt)
 	for p in players:
 		p.post_ball_update(dt)
+	if profile:
+		t = _pt("rules+post", t)
+		prof["ticks"] = int(prof.get("ticks", 0)) + 1
+		if t - t_start > 6000:
+			var parts := []
+			for k in prof:
+				if k != "ticks":
+					parts.append("%s %.1f" % [k, (int(prof[k]) - int(snap.get(k, 0))) / 1000.0])
+			print("[profile] slow tick %.1f ms: %s" % [(t - t_start) / 1000.0, ", ".join(parts)])
 
 
 func _separate_players() -> void:

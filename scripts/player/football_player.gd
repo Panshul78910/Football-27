@@ -48,6 +48,10 @@ var is_human := false
 var velocity := Vector3.ZERO
 var facing := Vector3(1, 0, 0)
 var stamina := 1.0
+## Match-long fatigue ceiling (MatchRules lowers it with minutes played) and
+## the game time the player came on.
+var max_stamina := 1.0
+var on_since := 0.0
 var body_radius := 0.38
 var body_segment: BallWorld.Segment
 
@@ -172,8 +176,19 @@ func is_holding_ball_in_hands() -> bool:
 func can_use_hands(ball_pos: Vector3) -> bool:
 	if role != Role.GOALKEEPER or ctx == null:
 		return false
+	if back_pass_restricted():
+		return false
 	var own_goal := -ctx.attack_side(team_id)
 	return FieldDims.is_inside_penalty_area(Vector3(ball_pos.x, 0, ball_pos.z), own_goal)
+
+
+## Law 12 back-pass: a ball deliberately kicked (or thrown in) to the keeper by
+## a team-mate, untouched since, must be played with the feet.
+func back_pass_restricted() -> bool:
+	if ctx == null or ctx.ball == null or not ctx.ball.foot_pass:
+		return false
+	var k := ctx.ball.last_kicker as FootballPlayer
+	return k != null and k != self and k.team_id == team_id and ctx.possession.last_touch == k
 
 
 func get_hold_point() -> Vector3:
@@ -366,7 +381,7 @@ func integrate(dt: float) -> void:
 		stamina -= dt * 0.05 * (1.45 - PlayerAttributes.n(a.stamina) * 0.7)
 	else:
 		stamina += dt * (0.035 if spd < a.jog_speed() * 0.7 else 0.015)
-	stamina = clampf(stamina, 0.0, 1.0)
+	stamina = clampf(stamina, 0.0, max_stamina)
 
 	_update_facing(dt)
 
@@ -512,6 +527,8 @@ func _execute_kick(req: KickRequest) -> void:
 	ctx.pass_receiver = req.target_player
 	var was_holder := has_ball()
 	ctx.ball.kick(res.velocity, res.spin, self)
+	ctx.ball.foot_pass = action != Action.HEADER and req.kind in [KickRequest.Kind.GROUND_PASS, KickRequest.Kind.THROUGH_PASS,
+		KickRequest.Kind.LOB_PASS, KickRequest.Kind.CROSS, KickRequest.Kind.CLEARANCE, KickRequest.Kind.KNOCK_ON, KickRequest.Kind.THROW]
 	kick_ignore_time = 0.9 if action == Action.THROW else (0.35 if action == Action.HEADER else 0.28)
 	if was_holder or ctx.possession.holder == self:
 		ctx.possession.force_holder(null)

@@ -58,10 +58,28 @@ match; state-recording replays (instant goal replays from three angles with slow
 reel, saved highlights + Replay Theatre); procedural crowd layers, reactions, footsteps, PA, menu
 music; event-driven commentary (captions + optional system TTS). Automated runs are silent and off-screen.
 
+## QA audit ✅ (2026-12-11)
+Independent audit with 14 scored categories, reproducible 11v11 benchmark, Windows build script and player
+guide — see AUDIT_REPORT.md and PLAYING.md. Fixed: keeper dive timing, long-term fatigue, back-pass rule,
+extra time, cup byes, settings overwritten by automated runs, beard shader, night shadows, sunset grade,
+controls panel, SSAO cost.
+
+## Roadmap after the audit (priority order)
+1. **Human playtest** (keyboard + gamepad): responsiveness, kick wind-up, difficulty, keeper, drills,
+   audio and commentary. Every "feel" score in the audit is capped until this happens.
+2. **AI football quality:** pass completion toward ~80 %, more crosses that land, ~2.5 goals per 90.
+3. **Laws:** handball, keeper 6-second rule, double touch, in-match injuries.
+4. **Characters:** higher-resolution faces, card/strand hair, facial expressions, foot IK, strafe and
+   back-pedal clips; look for CC0 / CC-BY football motion capture.
+5. **Performance:** cache ball prediction (≈5 ms CPU every 0.2 s), seat/crowd LOD, profile on a
+   discrete GPU; aim for a locked 60 fps on High at 1080p on integrated graphics with render scale.
+6. **Audio:** recorded CC0 crowd and ball sounds; a licensed or volunteer voice for commentary.
+7. **Release:** GitHub Release with the zipped build, crash log file, version number in the menu.
+
 ## Phase 5 — Feel, balance & rules depth
 1. Human playtesting with keyboard + gamepad; tune AI pass frequency, shot volume, keeper save rate
    (target ~65–70 % of on-target shots), 1v1 balance.
-2. Missing laws: handball, back-pass, keeper 6-second rule, double touch, injuries.
+2. Missing laws: handball, keeper 6-second rule, double touch, injuries (back-pass done in the audit).
 3. Shielding, skill moves; ball trail/impact particles, net deformation.
 4. Fix test-teardown reference cycle (`SimContext.dispose()`).
 
@@ -73,12 +91,13 @@ commentary if a licensed source is found.
 ## Phase 7 — Modes & persistence ✅ (2026-12-11)
 Kick Off with rematch, seven training drills, penalty shoot-outs (standalone and in knock-outs),
 tournaments in four formats with trophy ceremony, multi-season career, custom club creator, and a
-versioned, checksummed save system with backups. Remaining: extra time, cups inside a career, an
-AI-to-AI transfer market, a shoot-out stats tab.
+versioned, checksummed save system with backups. Extra time added in the audit. Remaining: cups inside a
+career, an AI-to-AI transfer market, a shoot-out stats tab.
 
-## Phase 8 — Release engineering
-Export presets (Windows x86_64), installer/zip, crash logging, performance profiling,
-automated build + test script, licence bundle (Godot MIT + any CC-BY attributions).
+## Phase 8 — Release engineering 🟡
+Done in the audit: Windows export preset, `tools/build_windows.ps1` (pck + Godot runtime, smoke test, zip),
+`tools/benchmark.ps1`, Godot MIT notice in the build. Remaining: installer, crash logging, signed build
+(export templates would allow a single embedded exe and a custom icon).
 
 ## Risks
 | Risk | Mitigation |

@@ -281,7 +281,11 @@ func _build_hub() -> void:
 		_first = play
 		_bot_play_next(func() -> void: play_fixture.emit(fi))
 	else:
-		if not t.user_alive():
+		if t.user_has_bye():
+			var bye := UITheme.label("Your team has a bye this round and goes straight into the next one. Simulate the round to continue.", 19, UITheme.TEXT_DIM)
+			bye.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			right.add_child(bye)
+		elif not t.user_alive():
 			var out := UITheme.label("Your team is out: %s. Simulate the remaining rounds to see who lifts the trophy." % t.finish_text(db, t.user_team), 19, UITheme.TEXT_DIM)
 			out.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			right.add_child(out)

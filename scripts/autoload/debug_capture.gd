@@ -21,6 +21,9 @@ extends Node
 ##   --test-goal=S              match: force a shot into the net S seconds after kick-off
 ##   --watch-highlights         match (bot): play the highlights reel at full-time
 ##   --background               (added by tools/run_godot.ps1) window off-screen, unfocused
+##   --benchmark=S [--bench-warmup=S --bench-out=PATH]   record S seconds of frame / memory data
+##   --quality=0..3 --render-scale=0..3 --vsync=0|1 --player-models=0|1   in-memory overrides (never saved)
+##   --seed=N                   fixed match seed
 
 var args := {}
 var bot := false
@@ -38,7 +41,7 @@ func _ready() -> void:
 		var kv := s.split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "true"
 	bot = args.has("bot")
-	log_events = args.has("log-events") or bot
+	log_events = (args.has("log-events") or bot) and not args.has("quiet")
 	_capture_path = args.get("capture", "")
 	_capture_frame = int(args.get("capture-frames", "180"))
 	_quit_frame = int(args.get("quit-frames", "-1"))
@@ -59,6 +62,13 @@ func _ready() -> void:
 	if args.has("capture") or args.has("capture-dir"):
 		get_tree().create_timer(1.0).timeout.connect(func() -> void:
 			print("[capture] window at %s size %s mode %d" % [DisplayServer.window_get_position(), DisplayServer.window_get_size(), DisplayServer.window_get_mode()]))
+	_apply_overrides()
+	if args.has("benchmark"):
+		var b := Benchmark.new()
+		b.duration = float(args["benchmark"])
+		b.warmup = float(args.get("bench-warmup", "10"))
+		b.out_path = str(args.get("bench-out", ""))
+		add_child(b)
 	if args.get("scene", "") == "training":
 		SceneRouter.drill_id = args.get("drill", "free")
 		get_tree().change_scene_to_file.call_deferred(SceneRouter.TRAINING)
@@ -112,7 +122,11 @@ func snap(shot_name: String) -> void:
 	log_event("snap " + shot_name)
 
 
+var last_event := ""
+
+
 func log_event(text: String) -> void:
+	last_event = "t=%d %s" % [_frames, text]
 	if log_events:
 		var line := "[EVENT t=%d] %s" % [_frames, text]
 		if args.has("perf") and not args.has("perf-live"):
@@ -180,3 +194,26 @@ func _process(dt: float) -> void:
 		_flush_perf()
 		print("[DebugCapture] quitting after %d frames" % _frames)
 		get_tree().quit()
+
+
+## Graphics overrides for automated runs; applied in memory only (never saved).
+func _apply_overrides() -> void:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null:
+		return
+	var touched := false
+	for k in ["quality", "render-scale", "vsync", "player-models"]:
+		if args.has(k):
+			touched = true
+	if not touched:
+		return
+	if args.has("quality"):
+		gs.quality = clampi(int(str(args["quality"])), 0, 3)
+	if args.has("render-scale"):
+		gs.render_scale = clampi(int(str(args["render-scale"])), 0, 3)
+	if args.has("vsync"):
+		gs.vsync = str(args["vsync"]) != "0"
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if gs.vsync else DisplayServer.VSYNC_DISABLED)
+	if args.has("player-models"):
+		gs.player_models = clampi(int(str(args["player-models"])), 0, 1)
+	gs.apply()

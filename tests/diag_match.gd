@@ -63,7 +63,20 @@ func _initialize() -> void:
 	var dead := 0.0
 	var max_dead := 0.0
 	var zones := {}
+	var shots := [0, 0]
+	var on_t := [0, 0]
+	ctx.events.kicked.connect(func(pl: Node3D, k: int, _pw: float) -> void:
+		if KickRequest.is_shot_kind(k):
+			shots[(pl as FootballPlayer).team_id] += 1)
+	ctx.events.keeper_save.connect(func(kp: Node3D, _c: bool) -> void: on_t[1 - (kp as FootballPlayer).team_id] += 1)
+	rules.goal_scored.connect(func(t: int, _s: Node3D, og: bool) -> void:
+		if not og:
+			on_t[t] += 1)
 	for i in steps:
+		if rules.phase == MatchRules.Phase.HALF_TIME:
+			rules.start_second_half()
+		if rules.phase == MatchRules.Phase.FULL_TIME:
+			break
 		ctx.tick(dt)
 		var hh := ctx.possession.holder
 		if hh != null and rules.phase == MatchRules.Phase.PLAYING:
@@ -75,6 +88,19 @@ func _initialize() -> void:
 			max_dead = maxf(max_dead, dead)
 		else:
 			dead = 0.0
+		if args.has("stamina") and i % 3600 == 0:
+			var line := "t=%4.0f (%s)" % [i * dt, rules.clock_text()]
+			for tm in 2:
+				var mn := 1.0
+				var tot := 0.0
+				var n := 0
+				for q in ctx.players:
+					if q.team_id == tm and q.role == FootballPlayer.Role.OUTFIELD:
+						mn = minf(mn, q.stamina)
+						tot += q.stamina
+						n += 1
+				line += "  T%d mean %.2f min %.2f" % [tm, tot / maxf(1, n), mn]
+			print(line)
 		if i % 240 == 0 and args.has("timeline"):
 			var h := ctx.possession.holder
 			var bp := ctx.ball.state.position
@@ -85,7 +111,7 @@ func _initialize() -> void:
 				print("      ", l)
 			log.clear()
 	var ms := Time.get_ticks_msec() - t0
-	print("score %d-%d  kicks %s" % [rules.score[0], rules.score[1], kicks])
+	print("score %d-%d  shots %s  on target %s  kicks %s" % [rules.score[0], rules.score[1], shots, on_t, kicks])
 	print("pass outcomes %s" % outcomes)
 	print("longest dead-ball spell %.1f s" % max_dead)
 	print("possession by zone %s" % zones)
