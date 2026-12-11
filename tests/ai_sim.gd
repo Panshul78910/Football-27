@@ -9,6 +9,7 @@ extends SceneTree
 ## with real football per 90 minutes.
 
 func _initialize() -> void:
+	FootballDB.use_user_override = false   # always the shipped database
 	var args := {}
 	for a in OS.get_cmdline_user_args():
 		var kv: PackedStringArray = a.trim_prefix("--").split("=", true, 1)

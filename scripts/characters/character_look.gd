@@ -140,3 +140,80 @@ func describe() -> String:
 	parts.append("Facial hair: %s" % BEARD_NAMES[beard_style])
 	parts.append("Eyes: %s" % eye)
 	return " · ".join(parts)
+
+
+# ------------------------------------------------------------------ database appearance
+## Appearance as stored in the database (appearances.json): the seed fixes the
+## face shape; the listed fields are explicit so they can be edited by hand
+## or in CSV. Missing fields fall back to what the seed generates.
+const ETHNICITIES := ["african", "asian", "caucasian", "mixed"]
+
+
+static func all_skins() -> Array:
+	var out: Array = []
+	for g in SKINS:
+		out.append_array(SKINS[g])
+	return out
+
+
+static func appearance_of(l: CharacterLook) -> Dictionary:
+	return {"look_seed": l.seed_value, "ethnicity": l.ethnicity, "skin": l.skin, "hair": l.hair,
+		"hair_color": "#" + l.hair_color.to_html(false), "eye": l.eye, "brow": l.brow,
+		"beard": l.beard_style}
+
+
+## Builds the look for a database player. `bmi` shapes the body build.
+static func from_appearance(ap: Dictionary, keeper: bool, height_scale_in: float = 1.0, bmi: float = 23.0) -> CharacterLook:
+	var l := generate(int(ap.get("look_seed", 0)), keeper)
+	var eth := str(ap.get("ethnicity", l.ethnicity))
+	if eth != l.ethnicity and eth in ETHNICITIES:
+		l.ethnicity = eth
+		match eth:
+			"african": l.race = {"african": 0.9, "asian": 0.0, "caucasian": 0.1}
+			"asian": l.race = {"african": 0.0, "asian": 0.9, "caucasian": 0.1}
+			"caucasian": l.race = {"african": 0.0, "asian": 0.05, "caucasian": 0.95}
+			_: l.race = {"african": 0.45, "asian": 0.1, "caucasian": 0.45}
+	if ap.has("skin") and str(ap["skin"]) in all_skins():
+		l.skin = str(ap["skin"])
+	if ap.has("hair") and (str(ap["hair"]) == "" or str(ap["hair"]) in HAIRS):
+		l.hair = str(ap["hair"])
+		if l.hair == "" and l.buzz <= 0.0:
+			l.buzz = 0.5
+	if ap.has("hair_color") and Color.html_is_valid(str(ap["hair_color"])):
+		l.hair_color = Color.html(str(ap["hair_color"]))
+	if ap.has("eye") and str(ap["eye"]) in EYES:
+		l.eye = str(ap["eye"])
+	if ap.has("brow") and str(ap["brow"]) in BROWS:
+		l.brow = str(ap["brow"])
+	if ap.has("beard"):
+		l.beard_style = clampi(int(ap["beard"]), 0, BEARD_NAMES.size() - 1)
+	l.height_scale = height_scale_in
+	# Build from body-mass index: lean below ~22, heavier / more muscular above.
+	var heavy := clampf((bmi - 23.5) / 4.0, 0.0, 1.0)
+	var lean := clampf((22.5 - bmi) / 3.0, 0.0, 1.0)
+	l.build["body_heavy"] = heavy * 0.45
+	l.build["body_lean"] = lean * 0.7
+	l.build["body_slim"] = lean * 0.35
+	l.build["body_muscular"] = clampf(l.build.get("body_muscular", 0.4) * 0.5 + heavy * 0.4 + 0.15, 0.0, 0.9)
+	return l
+
+
+static func validate_appearance(ap: Dictionary, who: String) -> PackedStringArray:
+	var e := PackedStringArray()
+	if ap.is_empty():
+		return e
+	if ap.has("ethnicity") and not str(ap["ethnicity"]) in ETHNICITIES:
+		e.append("%s: unknown ethnicity '%s'" % [who, ap["ethnicity"]])
+	if ap.has("skin") and not str(ap["skin"]) in all_skins():
+		e.append("%s: unknown skin '%s'" % [who, ap["skin"]])
+	if ap.has("hair") and str(ap["hair"]) != "" and not str(ap["hair"]) in HAIRS:
+		e.append("%s: unknown hair '%s'" % [who, ap["hair"]])
+	if ap.has("hair_color") and not Color.html_is_valid(str(ap["hair_color"])):
+		e.append("%s: bad hair_color '%s'" % [who, ap["hair_color"]])
+	if ap.has("eye") and not str(ap["eye"]) in EYES:
+		e.append("%s: unknown eye '%s'" % [who, ap["eye"]])
+	if ap.has("brow") and not str(ap["brow"]) in BROWS:
+		e.append("%s: unknown brow '%s'" % [who, ap["brow"]])
+	if ap.has("beard") and (int(ap["beard"]) < 0 or int(ap["beard"]) >= BEARD_NAMES.size()):
+		e.append("%s: beard must be 0..%d" % [who, BEARD_NAMES.size() - 1])
+	return e

@@ -12,6 +12,20 @@ const HAIR := [Color(0.08, 0.06, 0.05), Color(0.25, 0.15, 0.08), Color(0.55, 0.4
 ## `keeper_scale` is applied to the keeper of team `scaled_keeper_team` (or -1).
 ## `profiles` / `tactics`: per-team AIProfile and TeamTactics (defaults:
 ## Professional, Balanced).
+## Copies database identity onto a player: appearance, body size, roles.
+static func apply_record(p: FootballPlayer, r: PlayerRecord, td: TeamData) -> void:
+	p.player_id = r.id
+	p.appearance = td.appearances.get(r.id, {})
+	p.height_scale = r.height_scale()
+	p.body_mass_index = r.weight_kg / pow(r.height_cm / 100.0, 2.0)
+	p.set_piece_roles = PackedStringArray()
+	if r.id == td.captain_id:
+		p.set_piece_roles.append("captain")
+	for role in ["penalty", "free_kick", "corner"]:
+		if str(td.takers.get(role, "")) == r.id:
+			p.set_piece_roles.append(role)
+
+
 static func build(ctx: SimContext, rules: MatchRules, teams: Array, formations: Array[Formation],
 		scaled_keeper_team: int = -1, keeper_scale: float = 1.0, profiles: Array = [], tactics: Array = []) -> Array[TeamBrain]:
 	rules.formations = formations
@@ -31,6 +45,8 @@ static func build(ctx: SimContext, rules: MatchRules, teams: Array, formations: 
 			var p := FootballPlayer.new()
 			p.setup(FootballPlayer.Role.GOALKEEPER if keeper else FootballPlayer.Role.OUTFIELD, t, td.attributes[i], td.player_names[i], td.numbers[i])
 			p.formation_slot = i
+			if i < td.starter_records.size():
+				apply_record(p, td.starter_records[i], td)
 			p.kit_primary = td.keeper_color if keeper else td.primary_color
 			p.kit_shorts = td.keeper_color.darkened(0.5) if keeper else td.shorts_color
 			p.kit_socks = td.keeper_color if keeper else td.socks_color

@@ -9,8 +9,11 @@ const INSPECT := "res://scenes/player_inspect.tscn"
 var drill_id := "free"
 ## Exhibition match settings: home / away club index, format, formation,
 ## real seconds per half, which team the user controls (-1 = watch AI vs AI).
-var match_config := {"home": 0, "away": 1, "format": "11v11", "formation": "4-3-3",
-	"away_formation": "4-4-2", "half_seconds": 300.0, "human_team": 0}
+var match_config := {"home": 0, "away": 1, "format": "11v11", "formation": "club",
+	"away_formation": "club", "half_seconds": 300.0, "human_team": 0}
+## Squad Viewer start (team index, squad index), set by the squad screen.
+var inspect_club := -1
+var inspect_player := -1
 var _fade: ColorRect
 var _busy := false
 
@@ -38,7 +41,9 @@ func goto_training(drill: String) -> void:
 	_go(TRAINING)
 
 
-func goto_inspect() -> void:
+func goto_inspect(club := -1, player := -1) -> void:
+	inspect_club = club
+	inspect_player = player
 	_go(INSPECT)
 
 

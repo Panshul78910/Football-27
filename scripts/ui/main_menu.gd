@@ -2,7 +2,8 @@ extends Node3D
 ## Front end: live stadium with an orbiting camera behind the menu UI.
 ## Every button leads to implemented functionality (no placeholders).
 
-const SQUAD_INFO := ["squads", "SQUAD VIEWER", "Inspect every generated footballer up close: rotate the 3D model, look at faces, hair, kits (home / away / keeper), boots and body proportions, and preview the animations."]
+const SQUAD_INFO := ["viewer", "SQUAD VIEWER (3D)", "Inspect every footballer up close: rotate the 3D model, look at faces, hair, kits (home / away / keeper), boots and body proportions, and preview the animations."]
+const DB_INFO := ["squads", "SQUADS & DATABASE", "18 fictional teams (two leagues and four national sides), 322 players. Pick line-ups, formations, tactics, captains and set-piece takers; transfer players; export or import CSV. Ratings are internal FOOTBALL 27 ratings."]
 const MATCH_INFO := ["match", "EXHIBITION MATCH", "Full football match against an AI side: 11 v 11 or 5-a-side, kick-offs, throw-ins, corners, goal kicks, free kicks, penalties, offside, fouls and cards, half-time and full-time. Play or watch AI vs AI."]
 const MODES := [
 	["free", "TRAINING GROUND", "Free practice with an AI teammate against a reactive goalkeeper. Pass, dribble, shoot, switch players. Tracks goals, shots and pass accuracy."],
@@ -36,8 +37,8 @@ func _ready() -> void:
 	var ball := Ball.new()
 	add_child(ball)
 	ball.place(Vector3(0, 0, 0))
-	var team := TeamData.generate("FC Meridian", "MER", Color(0.82, 0.1, 0.16), 27, 78.0)
-	var rival := TeamData.generate("Harbourside Rovers", "HAR", Color(0.12, 0.36, 0.86), 1977, 74.0)
+	var team := ClubLibrary.make(0)
+	var rival := ClubLibrary.make(1)
 	var spots := [[team, 9, Vector3(-0.9, 0, 0.4), Vector3(1, 0, -0.3)], [rival, 10, Vector3(1.2, 0, -0.6), Vector3(-1, 0, 0.4)], [team, 10, Vector3(-3.5, 0, -3), Vector3(1, 0, 0.5)]]
 	for s in spots:
 		var td: TeamData = s[0]
@@ -47,6 +48,7 @@ func _ready() -> void:
 		p.kit_shorts = td.shorts_color
 		p.kit_socks = td.primary_color
 		p.kit_def = td.kit("home")
+		MatchFactory.apply_record(p, td.starter_records[s[1]], td)
 		p.position = s[2]
 		p.facing = (s[3] as Vector3).normalized()
 		p.rotation.y = atan2(p.facing.x, p.facing.z)
@@ -143,6 +145,11 @@ func _build_ui() -> void:
 		b.mouse_entered.connect(_show_info.bind(m))
 		if _first_button == null:
 			_first_button = b
+	var dbb := _menu_button(DB_INFO[1], func() -> void:
+		_open(_squads)
+		_squads.focus_first())
+	dbb.focus_entered.connect(_show_info.bind(DB_INFO))
+	dbb.mouse_entered.connect(_show_info.bind(DB_INFO))
 	var sq := _menu_button(SQUAD_INFO[1], func() -> void: SceneRouter.goto_inspect())
 	sq.focus_entered.connect(_show_info.bind(SQUAD_INFO))
 	sq.mouse_entered.connect(_show_info.bind(SQUAD_INFO))
@@ -152,7 +159,7 @@ func _build_ui() -> void:
 		_settings.focus_first())
 	_menu_button("QUIT", func() -> void: get_tree().quit())
 
-	var foot := UITheme.label("v%s  ·  Phase 4: stadiums & atmosphere  ·  original game, fictional clubs and players" % ProjectSettings.get_setting("application/config/version"), 15, UITheme.TEXT_DIM)
+	var foot := UITheme.label("v%s  ·  Phase 5: football database & squads  ·  original game, fictional clubs and players" % ProjectSettings.get_setting("application/config/version"), 15, UITheme.TEXT_DIM)
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	foot.offset_left = 96
 	foot.offset_top = -48
@@ -193,6 +200,10 @@ func _build_ui() -> void:
 	_settings.visible = false
 	_settings.closed.connect(_close_overlays)
 	cc.add_child(_settings)
+	_squads = SquadScreen.new()
+	_squads.visible = false
+	_squads.closed.connect(_close_overlays)
+	cc.add_child(_squads)
 	_match_setup = MatchSetupPanel.new()
 	_match_setup.visible = false
 	_match_setup.closed.connect(_close_overlays)
@@ -247,9 +258,12 @@ func _build_ui() -> void:
 			_open(_controls)
 		"settings":
 			_open(_settings)
+		"squads":
+			_open(_squads)
 
 
 var _controls_body: Label
+var _squads: SquadScreen
 
 
 func _controls_text() -> String:
@@ -304,6 +318,7 @@ func _close_overlays() -> void:
 	_settings.visible = false
 	_controls.visible = false
 	_match_setup.visible = false
+	_squads.visible = false
 	_bindings.visible = false
 	_menu_box.visible = true
 	_tagline.visible = true

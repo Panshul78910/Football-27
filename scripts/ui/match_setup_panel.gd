@@ -44,24 +44,25 @@ func _ready() -> void:
 	_home = _option(grid, "Your team", clubs, 0)
 	_away = _option(grid, "Opponent", clubs, 1)
 	_format = _option(grid, "Format", ["11 v 11", "5-a-side"], 0)
-	_formation = _option(grid, "Your formation", FORMATIONS, 0)
-	_away_formation = _option(grid, "Opponent formation", FORMATIONS, 1)
-	_tactics = _option(grid, "Your team's tactics", TeamTactics.PRESETS, 0)
-	_away_tactics = _option(grid, "Opponent tactics", TeamTactics.PRESETS, 0)
+	# Index 0 = the club's own settings from the squad database.
+	_formation = _option(grid, "Your formation", ["Club default"] + Array(FORMATIONS), 0)
+	_away_formation = _option(grid, "Opponent formation", ["Club default"] + Array(FORMATIONS), 0)
+	_tactics = _option(grid, "Your team's tactics", ["Club default"] + Array(TeamTactics.PRESETS), 0)
+	_away_tactics = _option(grid, "Opponent tactics", ["Club default"] + Array(TeamTactics.PRESETS), 0)
 	_difficulty = _option(grid, "AI difficulty", GameSettings.DIFFICULTY_NAMES, clampi(GameSettings.difficulty, 0, 4))
 	var lengths := []
 	for m in GameSettings.MATCH_LENGTHS:
 		lengths.append("%d minutes" % m)
 	_length = _option(grid, "Match length", lengths, GameSettings.match_length)
 	_mode = _option(grid, "Mode", ["Play (control your team)", "Watch (AI vs AI)"], 0)
-	_stadium = _option(grid, "Stadium", StadiumStyle.display_names(), clampi(GameSettings.stadium, 0, StadiumStyle.IDS.size() - 1))
+	_stadium = _option(grid, "Stadium", ["Home team's ground"] + Array(StadiumStyle.display_names()), 0)
 	_time = _option(grid, "Time of day", Atmosphere.TIME_NAMES, clampi(GameSettings.time_of_day, 0, 2))
 	_weather = _option(grid, "Weather", Atmosphere.WEATHER_NAMES, clampi(GameSettings.weather, 0, 3))
 	_intro = _option(grid, "Stadium intro", ["On", "Off"], 0 if GameSettings.show_intro else 1)
 	_format.item_selected.connect(func(i: int) -> void:
 		_formation.disabled = i == 1
 		_away_formation.disabled = i == 1)
-	var note := UITheme.label("Difficulty changes how well the computer reads the game (decisions, vision, pressing, positioning) — never player speed or accuracy.\nYour team's tactics guide your AI teammates. Tactics shift automatically when chasing or protecting a result late on.", 16, UITheme.TEXT_DIM)
+	var note := UITheme.label("Difficulty changes how well the computer reads the game (decisions, vision, pressing, positioning) — never player speed or accuracy.\n'Club default' uses the formation, tactics and home ground saved in SQUADS & DATABASE. Your team's tactics guide your AI teammates. Tactics shift automatically when chasing or protecting a result late on.", 16, UITheme.TEXT_DIM)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(note)
 	var h := HBoxContainer.new()
@@ -99,10 +100,15 @@ func _option(grid: GridContainer, text: String, items: Array, selected: int) -> 
 	return ob
 
 
+static func _pick(items: Array, sel: int) -> String:
+	return "club" if sel <= 0 else str(items[sel - 1])
+
+
 func _start() -> void:
 	AudioBank.play("ui_click", -4.0)
 	GameSettings.match_length = _length.selected
-	GameSettings.stadium = _stadium.selected
+	if _stadium.selected > 0:
+		GameSettings.stadium = _stadium.selected - 1
 	GameSettings.time_of_day = _time.selected
 	GameSettings.weather = _weather.selected
 	GameSettings.show_intro = _intro.selected == 0
@@ -115,13 +121,13 @@ func _start() -> void:
 		"home": _home.selected,
 		"away": away,
 		"format": "5v5" if _format.selected == 1 else "11v11",
-		"formation": FORMATIONS[_formation.selected],
-		"away_formation": FORMATIONS[_away_formation.selected],
+		"formation": _pick(FORMATIONS, _formation.selected),
+		"away_formation": _pick(FORMATIONS, _away_formation.selected),
 		"half_seconds": GameSettings.half_real_seconds(),
 		"human_team": 0 if _mode.selected == 0 else -1,
-		"tactics": TeamTactics.PRESETS[_tactics.selected],
-		"away_tactics": TeamTactics.PRESETS[_away_tactics.selected],
-		"stadium": StadiumStyle.IDS[_stadium.selected],
+		"tactics": _pick(TeamTactics.PRESETS, _tactics.selected),
+		"away_tactics": _pick(TeamTactics.PRESETS, _away_tactics.selected),
+		"stadium": "home" if _stadium.selected == 0 else StadiumStyle.IDS[_stadium.selected - 1],
 		"time": Atmosphere.TIMES[_time.selected],
 		"weather": Atmosphere.WEATHERS[_weather.selected],
 	})

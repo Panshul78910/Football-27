@@ -10,7 +10,9 @@ Original 3D football simulation, native Windows, **Godot 4.7.2 stable + GDScript
    Unimplemented things are shown as plain text ("in development"), never as buttons.
 3. **Original identity only.** No names, logos, kits, faces, stadiums, audio or UI
    copied from EA FC, eFootball, Dream League Soccer or any real club/brand.
-   Teams/players are generated fictional data (`TeamData.generate`).
+   Teams/players are generated fictional data in `data/database/` (`DBGenerator`); all ratings
+   are labelled internal. Real-world data only via the importer from a licensed source recorded
+   in `sources.csv` (licence, season, retrieval date) — never ratings from another publisher's game.
 4. **Assets:** procedural or freely licensed (CC0 / CC-BY / MIT). Record every external
    asset in `ASSET_MANIFEST.md` *before* committing it.
 5. **Git checkpoint** before substantial changes; commit after each verified step.
@@ -47,6 +49,9 @@ Character rebuild (Blender 5.3 + MPFB, ~40 s), then `--import`:
 `& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --python tools/blender/build_character.py -- assets/characters/footballer.glb`
 (textures: `python tools/blender/prepare_textures.py assets/characters/textures`). Shape-key sanity: `tools/blender/check_keys.py`.
 AI match diagnostic: `.\tools\run_godot.ps1 -Timeout 400 -- --headless -s res://tests/diag_match.gd -- --seconds=180 --seed=11`.
+Football database (see DATABASE.md): `.\tools\db_tool.ps1 validate|export --out=DIR [--format=csv|json]|import --in=DIR [--target=user|base]|revert|generate`.
+Tests, ai_sim and diag_match set `FootballDB.use_user_override = false` (shipped data only). Match capture of the
+substitutions panel: `--open-subs=SECONDS`. Menu capture of the squad screen: `--menu-panel=squads`.
 AI metrics (seeded, per 90 sim minutes): `.\tools\run_godot.ps1 -Timeout 1300 -- --headless -s res://tests/ai_sim.gd -- --seeds=1+2+3 --seconds=600`
 (options `--home-tactics=NAME --away-tactics=NAME --home-formation=ID --difficulty=0..4 --home-difficulty --away-difficulty --format=5v5 --verbose --trace=T0:T1`;
 seeds joined with `+` because PowerShell splits commas). Match args: `--difficulty=N|Name --home-tactics --away-tactics

@@ -1,6 +1,6 @@
 class_name TeamData
 extends Resource
-## Squad + identity for a (fictional, original) club.
+## Squad + identity for a team (from FootballDB.team_data(), or generated for tests).
 
 @export var team_name := "Team"
 @export var short_name := "TEM"
@@ -24,6 +24,18 @@ extends Resource
 @export var player_names: PackedStringArray = []
 @export var numbers: PackedInt32Array = []
 @export var attributes: Array[PlayerAttributes] = []
+## Database link (empty for generated test squads): starting XI and bench
+## records, appearance per player id, captain and set-piece takers.
+var team_id := ""
+var tactics_preset := "Balanced"
+var stadium_name := ""
+var stadium_style := ""
+var crest := {}
+var starter_records: Array = []   # PlayerRecord, formation-slot order
+var bench_records: Array = []     # PlayerRecord
+var appearances := {}             # player id -> appearance
+var captain_id := ""
+var takers := {}                  # "penalty" / "free_kick" / "corner" -> player id
 
 const _FIRST := ["Arin", "Teo", "Malik", "Joren", "Ravi", "Luca", "Emre", "Kofi", "Niall", "Santi",
 	"Idris", "Mateo", "Yuki", "Bram", "Dario", "Ilan", "Kian", "Oskar", "Rafe", "Tomas", "Zeki", "Ade"]

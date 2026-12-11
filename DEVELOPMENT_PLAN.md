@@ -40,10 +40,16 @@ marking, lane blocking, keeper sweeping / crosses / 1v1 / distribution, 5 diffic
 change decisions only, F3 debug overlay, seeded AI-vs-AI metrics harness and tests.
 Remaining: playtest-driven tuning, longer-run statistics (variance is still high per 10-minute sample).
 
+## Phase 4c — Football database & squads ✅ (2026-12-11)
+JSON database (players, teams, competitions, stadiums, kits, appearances), 322 fictional players in
+18 teams, internal labelled ratings, attributes wired into gameplay, squad screen (XI, bench,
+formation, tactics, captain, takers, transfers), substitutions in matches, CSV/JSON import and
+export with provenance checks (`DATABASE.md`).
+
 ## Phase 5 — Feel, balance & rules depth
 1. Human playtesting with keyboard + gamepad; tune AI pass frequency, shot volume, keeper save rate
    (target ~65–70 % of on-target shots), 1v1 balance.
-2. Missing laws: handball, back-pass, keeper 6-second rule, double touch, substitutions, injuries.
+2. Missing laws: handball, back-pass, keeper 6-second rule, double touch, injuries.
 3. Shielding, skill moves; ball trail/impact particles, net deformation.
 4. Fix test-teardown reference cycle (`SimContext.dispose()`).
 
@@ -52,7 +58,7 @@ Replays (deterministic re-sim from the input log), weather affecting the ball (f
 crowd audio reacting to danger, simple text commentary feed, photo mode.
 
 ## Phase 7 — Modes & persistence
-Season/league with fictional clubs, squad editor, kit creator, career-lite, save slots,
+League, cup and tournament modes on the database competitions, kit creator, career-lite, save slots,
 accessibility options (colour-blind HUD palette, text size).
 
 ## Phase 8 — Release engineering

@@ -1,6 +1,6 @@
 # FOOTBALL 27 — Development Progress
 
-Updated 2026-12-11 · Version 0.1.0 · Phase 4b (football AI) complete as listed below — not yet human-playtested
+Updated 2026-12-11 · Version 0.1.0 · Phase 5 (football database & squads) complete as listed below — not yet human-playtested
 
 Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 partial · ⬜ not started
 
@@ -97,9 +97,33 @@ Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 par
 - 🟡 No foot IK yet (TwoBoneIK3D planned); no dedicated strafe/back-pedal clips (approximated); no turn-on-the-spot clip
 - 🟡 Keeper dive and slide clips are authored key poses — readable but stiffer than motion capture
 
+## Football database & squads (Phase 5 — 2026-12-11, details in DATABASE.md)
+- ✅ JSON database in `data/database/`, split into meta, nations, competitions, stadiums, teams, players, kits and appearances
+- ✅ 322 fictional players, 14 clubs in 2 leagues, 4 national teams, 8 nations, 4 competitions. Generated deterministically; all ratings labelled internal, not official
+- ✅ Player record: id, names, nationality, date of birth and age, height, weight, foot, weak foot, primary/secondary positions, shirt number, overall, potential, 28 attributes, goalkeeper attributes, appearance references
+- ✅ Attributes drive gameplay: 9 newly wired attributes (agility, balance, crossing, long shots, marking, interceptions, jumping, composure, weak foot) plus GK kicking, each with a measured effect in `test_database`. Height drives head height and character size, weight drives build
+- ✅ Team system:
+  - Starting XI, bench and reserves
+  - Formation and tactics preset
+  - Captain, plus penalty, free-kick and corner takers; designated takers really take the set pieces
+  - Home and away kits
+  - Home stadium ("Home team's ground" in match setup)
+- ✅ Squad screen (main menu → SQUADS & DATABASE):
+  - Swap players, auto-pick the XI, edit formation, tactics and roles
+  - Player details; edit short name and shirt number
+  - Transfers, releases and free-agent signings
+  - Save or revert, CSV export and import
+- ✅ Squad Viewer (3D) shows database players with their own appearance, height and build
+- ✅ In-match substitutions (5 per team, made at stoppages; computer manager for AI teams; Pause → SUBSTITUTIONS)
+- ✅ CSV/JSON import and export:
+  - In game, and via `tools/db_tool.ps1` (validate, export, import, revert, generate)
+  - Provenance enforced: every imported row names a source with licence, season and retrieval date
+- 🟡 Competitions are data only: league, cup and tournament modes are not built (shown as text, not buttons)
+- ⬜ Real-world data: none shipped; the importer is ready for properly licensed data
+
 ## Modes
 - ✅ Exhibition match (play or watch), Training Ground, Shooting Challenge, 1v1 Attack
-- ⬜ Set-piece training, season/career
+- ⬜ Set-piece training, season/career, league / cup / tournament modes (database already holds the competitions)
 
 ## Next actions
 0. Look at the stadiums in person (all 6 styles × 3 times × 4 weathers) and say which look wrong.

@@ -18,7 +18,7 @@ Arc 140V, window 1600×900 (UI authored at 1920×1080).
 .\tools\run_godot.ps1 -Timeout 200 -- -- --scene=match --stadium=international --time=night --weather=rain --bot --perf --quit-frames=1500
 ```
 
-## 2. Unit tests — 62 / 62 passing
+## 2. Unit tests — 72 / 72 passing
 (`test_stadium` adds 7: unique preset names; tier headroom ≥ 2.2 m and ≥ 2 m under every overhang;
 stands outside the boards; broadcast / pitch / aerial cameras in open air; atmosphere presets;
 intro flight path never passes through stands or roofs and ends at the broadcast pose;
@@ -33,11 +33,27 @@ every style builds headless with a crowd and nothing solid inside the field of p
 | test_match | 17 | throw-in award/spot/taker holds ball/back in play; goal kick vs corner by last touch, goal-area spot, opponents out of the box, 9.15 m at corners; goal + own goal scoring, kick-off positions (own halves, outside the circle); offside called on receiving, onside not called, no offside from a throw-in; foul → free kick at the spot + yellow, 9.15 m, second yellow → sent off, foul in box → penalty with legal positions + keeper on line; DOGSO → red; clock: waits for kick-off, half-time after 45+stoppage, ends swap, 2nd-half kick-off by other team, full-time 90+N; interception changes possession; chip clears a keeper 5 m out (6/6 goals); cross lands in the box near the striker; header redirects ball to goal; slide tackle wins ball from the front / fouls from behind; 45 m/s shots never penetrate the post; key rebinding swaps conflicts + resets; 180 s AI 11v11 and 90 s 5v5 flow checks (passing, completion ≥ 50 %/45 %, live ball > 60 %, no restart stall > 10 s, nobody leaves the stadium) |
 
 | test_ai | 7 | all 5 formations: 11 slots + roles, right number of defenders, back line higher and shape longer when attacking; tactics presets, low block deeper and engaging later than a high press, score/clock adjustments (chasing late, protecting a lead, none early, base plan untouched); difficulty profiles strictly improve with level, softmax picks the best option 99 %+ at Legendary and less often at Beginner; carrier rates an open team-mate safer and more valuable than a marked one, threat/loss-cost shape; keeper reads a ball rolling into goal vs wide vs away; same seed ⇒ identical match; seeded 240 s 11v11 low block vs high press: possession, passes, completion, pass length, width, no swarming, low block's line ≥ 3 m deeper, high press closer to the carrier, nobody stuck, restarts taken, cost per tick |
+| test_database | 10 | shipped database valid, labelled internal, all fictional, provenance recorded, generator deterministic and identical to the shipped files; record fields, age on birthday, overall weights by position, round trip, ratings → PlayerAttributes; **attribute effects measured**: long shots (27 m spread smaller, 11 m unchanged), crossing, composure under pressure, weak foot (1★ vs 5★), left-footer's weak side, agility turn rate, jumping, balance, interceptions win a near-tie loose ball, marking distance; TeamData conversion, every team (incl. national) playable with a home ground, designated penalty taker takes the penalty, appearance + height on the pitch; auto-pick (3 CBs in a back three), swap, transfer of a starter (XI refilled), release/sign, minimum squad size; CSV export → import identical, JSON export/import; documented update accepted (striker overall recomputed, formation/tactics changed), missing source / missing licence / invalid position rejected, rejected import leaves the database untouched, new player via squads.csv; appearance fields, BMI → build, unknown hairstyle reported, every appearance distinct; substitutions: GK only for GK, waits for a stoppage, fresh stamina and no inherited card, substitute's own ratings, limit 5, computer manager changes a tired player |
 | test_characters | 3 | look generation deterministic, 300 seeds → ≥ 295 distinct, ≥ 5 hairstyles, ≥ 3 ethnic backgrounds, heights sane; GLB has the humanoid skeleton, all body/kit/hair meshes, ≥ 50 shape keys on the body and the same keys on the kit, look weights applied, exactly one hairstyle visible; all 21 football clips + mirrors exist, contact times inside the clips, grounded clips keep a foot within 4 cm of the floor at 12 sampled moments, backswing lifts the foot, kicking foot in front of the body at contact (both feet) |
 
 Runner safety: a test passes only if it reaches its final `done()`, makes ≥ 1 assertion and
 no assertion fails; the PowerShell wrapper also fails the run on any `SCRIPT ERROR`.
 (An early version of the runner reported aborted tests as passes — found and fixed.)
+
+## 2b. Phase 5 database runs (2026-12-11)
+- `.\tools\db_tool.ps1 validate` → 322 players, 18 teams, VALID. `export --format=csv` writes the 9 CSV files.
+- Full 11v11 bot match, FC Meridian vs Harbourside Rovers from the database (2 × 60 s halves, `--fixed-fps 120`):
+  kick-off to full-time, 0 script errors, 5 AI substitutions between 57' and 82', no frame over 36 ms.
+  Found in this run: the AI took off a player it had brought on 15 minutes earlier → computer managers
+  now leave substitutes on unless they are exhausted.
+- Bugs found by the new tests and fixed:
+  - Transferring a starter left the old club with 10 starters (the replacement was erased right after being placed).
+  - JSON loads appearance numbers as floats, so a CSV round trip changed them; they are now normalised on load.
+  - An import row with an empty `data_source` silently kept the old source; such rows are now rejected.
+- `smoke_all.ps1`: all drills run and captures OK (training now uses database teams).
+- Screenshots inspected (`tests/output/`): `squads.png` (squad screen — the attribute table first overflowed
+  and hid the goalkeeping ratings; compacted), `subs_panel.png` (pause → substitutions in a match),
+  `match_setup.png` (Club default / Home team's ground options).
 
 ## 3. Gameplay soak tests (headless, `--fixed-fps 120`, AttackerBot as the user)
 Event counts from representative runs (bot is deliberately simple — no skill moves):
@@ -211,6 +227,9 @@ German 41.6k / 35.5k, traditional 10.6k / 8.3k, international 72.2k / 78.5k, tra
   capture of a real goal (clips themselves were rendered in the Squad Viewer).
 - Character animation was judged from still frames and short captures, not from video playback.
 - Whether Godot generated mesh LODs for the shape-keyed meshes was not verified.
+- Squads screen: rendered and its operations unit-tested, but not clicked through by a person;
+  the in-game IMPORT CSV button was not exercised with real user files (the same importer is unit-tested).
+- Substitutions panel: rendered in a match (`--open-subs`), changes tested in code; not made by a person in play.
 - Stadiums: the crowd reactions (cheer, ooh, applause, wave) run without errors but were not watched
   in motion; Low / Medium quality stadium paths (painted crowd, no seats) not captured; the intro was
   checked from 4 still frames, not video; rain particles seen only in stills; cloudy weather not captured.
@@ -225,6 +244,9 @@ German 41.6k / 35.5k, traditional 10.6k / 8.3k, international 72.2k / 78.5k, tra
 | 4 | Characters are realistic-looking but not photorealistic; authored football clips are stiffer than mocap; no foot IK; no strafe / back-pedal clips | Medium | foot IK, more clips, higher-res textures |
 | 9 | Exit-time "resources still in use" errors (scripts kept alive by the SimContext ↔ player cycle) | Low | same fix as #2 |
 | 5 | AI pass completion 59–70 % at equal difficulty (real ≈ 80 %); crosses / lofted passes rarely succeed; scoring rates vary widely between short samples | Medium | longer seeded runs, tune receiving / first touch, playtesting |
-| 7 | Laws not implemented: handball, back-pass, keeper 6-second, double touch, throw-in directly into goal, substitutions, injuries | Medium | later phase |
+| 7 | Laws not implemented: handball, back-pass, keeper 6-second, double touch, throw-in directly into goal, injuries (substitutions added in Phase 5) | Medium | later phase |
+| 11 | Engine "Node not inside tree" / "get_node() with absolute paths" errors printed by `test_stadium` (floodlight heads built with `look_at` outside the scene tree); tests pass | Low (tests only) | use `look_at_from_position` / build transforms by hand |
+| 12 | Competitions are data only; no league / cup / tournament mode yet | Medium | modes phase |
+| 13 | One shipped keeper (FC Meridian) is rated 86 in a 79-rated XI: a generator outlier, valid but generous | Low | tune generator spread if it matters in play |
 | 8 | Set-piece shapes are snapped into place (hidden by a cut) rather than walked into | Low | presentation choice |
 | 6 | 1v1 drill difficulty against humans unknown (bot wins 1–2/10) | Medium | playtest + tune defender stand-off and tackle rates |

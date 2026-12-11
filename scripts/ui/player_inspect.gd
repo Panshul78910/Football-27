@@ -31,6 +31,9 @@ func _ready() -> void:
 	var a: Dictionary = DebugCapture.args
 	club = int(a.get("inspect-club", 0))
 	player = int(a.get("inspect-player", 0))
+	if SceneRouter.inspect_club >= 0:
+		club = SceneRouter.inspect_club
+		player = maxi(SceneRouter.inspect_player, 0)
 	kit_kind = str(a.get("inspect-kit", "home"))
 	_load_player()
 	var view := str(a.get("inspect-view", "body"))
@@ -140,25 +143,32 @@ func _build_ui() -> void:
 
 
 func _load_player() -> void:
+	var db := FootballDB.shared()
 	team = ClubLibrary.make(club)
-	player = posmod(player, team.player_names.size())
+	var ids := db.squad_ids(team.team_id)
+	player = posmod(player, ids.size())
+	var r := db.player(str(ids[player]))
 	if avatar != null:
 		avatar.queue_free()
 	avatar = FootballerAvatar.new()
 	add_child(avatar)
-	var nm := team.player_names[player]
-	var gk := player == 0
-	var look := CharacterLook.generate(hash(nm), gk)
+	var nm := r.display_name()
+	var gk := r.is_keeper()
+	var look := CharacterLook.from_appearance(db.appearances.get(r.id, {}), gk, r.height_scale(), r.weight_kg / pow(r.height_cm / 100.0, 2.0))
 	if DebugCapture.args.has("inspect-hair"):
 		look.hair = str(DebugCapture.args["inspect-hair"]).replace("none", "")
 	avatar.apply_look(look)
 	var k := team.kit("keeper" if (gk and kit_kind != "away") or kit_kind == "keeper" else kit_kind)
 	k["name"] = nm
-	k["number"] = team.numbers[player]
+	k["number"] = r.shirt_number
 	avatar.apply_kit(k)
 	avatar.set_detail(true)
-	_title.text = "%s  #%d" % [nm.to_upper(), team.numbers[player]]
-	_info.text = "%s · %s kit\n%s\nFace features: %s" % [team.team_name, kit_kind.capitalize(), look.describe(), ", ".join(PackedStringArray(look.face.keys())).replace("_", " ")]
+	_title.text = "%s  #%d" % [nm.to_upper(), r.shirt_number]
+	var nat: Dictionary = db.nations.get(r.nationality, {})
+	_info.text = "%s · %s kit · squad %d/%d\n%s · %s · age %d · %d cm · %d kg · %s foot · overall %d (internal rating)\n%s\nFace features: %s" % [
+		team.team_name, kit_kind.capitalize(), player + 1, ids.size(), "/".join(r.positions), nat.get("name", r.nationality),
+		r.age(db.reference_date()), r.height_cm, r.weight_kg, r.preferred_foot, r.overall,
+		look.describe(), ", ".join(PackedStringArray(look.face.keys())).replace("_", " ")]
 	_anim_list.clear()
 	_anims = avatar.anim.get_animation_list()
 	_anim_list.add_item("(rest pose)")

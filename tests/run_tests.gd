@@ -15,6 +15,7 @@ const SUITES := [
 	"res://tests/test_characters.gd",
 	"res://tests/test_stadium.gd",
 	"res://tests/test_ai.gd",
+	"res://tests/test_database.gd",
 ]
 
 var failures := 0
@@ -22,6 +23,7 @@ var passes := 0
 
 
 func _initialize() -> void:
+	FootballDB.use_user_override = false   # always the shipped database
 	var t0 := Time.get_ticks_msec()
 	for path in SUITES:
 		var script: GDScript = load(path)

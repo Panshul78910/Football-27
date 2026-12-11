@@ -5,6 +5,10 @@ extends CanvasLayer
 signal restart_requested
 
 var restart_label := "RESTART DRILL"
+## Set before adding to the tree to offer substitutions (matches only).
+var subs: Substitutions = null
+var subs_team := 0
+var _subs_panel: SubsPanel = null
 
 var _root: Control
 var _menu: VBoxContainer
@@ -38,6 +42,8 @@ func _ready() -> void:
 	_button(restart_label, func() -> void:
 		close()
 		restart_requested.emit())
+	if subs != null:
+		_button("SUBSTITUTIONS", open_subs)
 	_button("SETTINGS", _open_settings)
 	_button("CONTROLS", func() -> void:
 		_menu.visible = false
@@ -58,6 +64,16 @@ func _ready() -> void:
 		_menu.visible = true
 		_resume.grab_focus())
 	center.add_child(_bindings)
+	if subs != null:
+		_subs_panel = SubsPanel.new()
+		_subs_panel.subs = subs
+		_subs_panel.team = subs_team
+		_subs_panel.visible = false
+		_subs_panel.closed.connect(func() -> void:
+			_subs_panel.visible = false
+			_menu.visible = true
+			_resume.grab_focus())
+		center.add_child(_subs_panel)
 	visible = false
 
 
@@ -79,11 +95,22 @@ func _open_settings() -> void:
 	_settings.focus_first()
 
 
+func open_subs() -> void:
+	if _subs_panel == null:
+		return
+	_menu.visible = false
+	_subs_panel.visible = true
+	_subs_panel.refresh()
+	_subs_panel.focus_first()
+
+
 func open() -> void:
 	visible = true
 	_menu.visible = true
 	_settings.visible = false
 	_bindings.visible = false
+	if _subs_panel != null:
+		_subs_panel.visible = false
 	get_tree().paused = true
 	_resume.grab_focus()
 
@@ -100,6 +127,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_bindings.closed.emit()
 		elif _settings.visible:
 			_settings.closed.emit()
+		elif _subs_panel != null and _subs_panel.visible:
+			_subs_panel.closed.emit()
 		else:
 			close()
 		get_viewport().set_input_as_handled()

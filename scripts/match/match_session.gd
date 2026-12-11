@@ -18,6 +18,7 @@ var brains: Array[TeamBrain] = []
 var human: FootballPlayer = null
 var human_team := 0
 var config := {}
+var subs: Substitutions
 
 var _human_ctl: HumanController = null
 var _overlay: CanvasLayer = null
@@ -45,11 +46,21 @@ func _ready() -> void:
 	teams = [home, away]
 	human_team = -1 if DebugCapture.bot else int(config.get("human_team", 0))
 	var five := str(config.get("format", "11v11")) == "5v5"
-	var f_home := Formation.create("5v5" if five else str(DebugCapture.args.get("home-formation", config.get("formation", "4-3-3"))))
-	var f_away := Formation.create("5v5" if five else str(DebugCapture.args.get("away-formation", config.get("away_formation", "4-4-2"))))
+	# "club" = the formation / tactics saved in the squad screen (database).
+	var fh := str(DebugCapture.args.get("home-formation", config.get("formation", "club")))
+	var fa := str(DebugCapture.args.get("away-formation", config.get("away_formation", "club")))
+	var f_home := Formation.create("5v5" if five else (home.formation_id if fh == "club" else fh))
+	var f_away := Formation.create("5v5" if five else (away.formation_id if fa == "club" else fa))
+	if five:
+		# 5-a-side uses the first five of the XI in the 5v5 slots; no bench changes.
+		home.bench_records.clear()
+		away.bench_records.clear()
 
+	var st_id := str(config.get("stadium", StadiumStyle.IDS[clampi(GameSettings.stadium, 0, StadiumStyle.IDS.size() - 1)]))
+	if st_id == "home":
+		st_id = home.stadium_style if home.stadium_style != "" else "english"
 	var st_cfg := {
-		"stadium": config.get("stadium", StadiumStyle.IDS[clampi(GameSettings.stadium, 0, StadiumStyle.IDS.size() - 1)]),
+		"stadium": st_id,
 		"time": config.get("time", Atmosphere.TIMES[clampi(GameSettings.time_of_day, 0, 2)]),
 		"weather": config.get("weather", Atmosphere.WEATHERS[clampi(GameSettings.weather, 0, 3)]),
 		"home_color": home.primary_color, "away_color": away.primary_color,
@@ -74,13 +85,19 @@ func _ready() -> void:
 	var profiles: Array = [AIProfile.for_level(level), AIProfile.for_level(level)]
 	if human_team >= 0:
 		profiles[human_team] = AIProfile.for_level(2)
+	var th := str(DebugCapture.args.get("home-tactics", config.get("tactics", "club")))
+	var ta := str(DebugCapture.args.get("away-tactics", config.get("away_tactics", "club")))
 	var tactics: Array = [
-		TeamTactics.preset(str(DebugCapture.args.get("home-tactics", config.get("tactics", "Balanced")))),
-		TeamTactics.preset(str(DebugCapture.args.get("away-tactics", config.get("away_tactics", "Balanced")))),
+		TeamTactics.preset(home.tactics_preset if th == "club" else th),
+		TeamTactics.preset(away.tactics_preset if ta == "club" else ta),
 	]
 	brains = MatchFactory.build(ctx, rules, teams, [f_home, f_away] as Array[Formation], -1, 1.0, profiles, tactics)
 	for p in ctx.players:
 		add_child(p)
+	subs = Substitutions.new(rules, ctx, teams)
+	if human_team >= 0:
+		subs.ai_teams[human_team] = false
+	subs.substituted.connect(_on_substitution)
 
 	camera = CameraRig.new()
 	camera.name = "Camera"
@@ -104,7 +121,14 @@ func _ready() -> void:
 	pause_menu = PauseMenu.new()
 	pause_menu.restart_label = "RESTART MATCH"
 	pause_menu.restart_requested.connect(func() -> void: SceneRouter.goto_match(config))
+	if human_team >= 0 and not five:
+		pause_menu.subs = subs
+		pause_menu.subs_team = human_team
 	add_child(pause_menu)
+	if DebugCapture.args.has("open-subs") and pause_menu.subs != null:
+		get_tree().create_timer(float(str(DebugCapture.args["open-subs"]))).timeout.connect(func() -> void:
+			pause_menu.open()
+			pause_menu.open_subs())
 
 	if human_team >= 0:
 		_human_ctl = HumanController.new()
@@ -215,6 +239,7 @@ func _physics_process(dt: float) -> void:
 		return
 	_switch_cd = maxf(0.0, _switch_cd - dt)
 	ctx.tick(dt)
+	subs.update(dt)
 	if _bot_continue > 0.0:
 		_bot_continue -= dt
 		if _bot_continue <= 0.0:
@@ -415,6 +440,15 @@ func _on_sent_off(p: Node3D) -> void:
 		human = null
 		var next := _best_player_near(human_team, ball.ground_position())
 		_set_human(next)
+
+
+func _on_substitution(p: FootballPlayer, off_name: String, on_name: String, team: int) -> void:
+	p.rebuild_model()
+	if p.model != null:
+		p.model.set_controlled(p == human)
+	AudioBank.play("whistle", -10.0)
+	hud.announce("SUBSTITUTION", "%s   off  %s   ·   on  %s" % [teams[team].short_name, off_name, on_name], teams[team].primary_color.lightened(0.3), 3.0)
+	DebugCapture.log_event("substitution team %d: %s off, %s on (minute %d)" % [team, off_name, on_name, rules.minute()])
 
 
 func _on_half_time() -> void:

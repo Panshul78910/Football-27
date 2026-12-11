@@ -22,6 +22,12 @@ var role: Role = Role.OUTFIELD
 var team_id := 0
 var attributes := PlayerAttributes.new()
 var display_name := "Player"
+## Database identity (empty for generated test players).
+var player_id := ""
+var appearance := {}
+var height_scale := 1.0          # body height / 1.80 m: model size and head height
+var body_mass_index := 23.0
+var set_piece_roles := PackedStringArray()   # "captain", "penalty", "free_kick", "corner"
 var shirt_number := 9
 var kit_primary := Color(0.85, 0.1, 0.15)
 var kit_shorts := Color.WHITE
@@ -95,10 +101,24 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	_make_model()
+
+
+func _make_model() -> void:
 	model = AvatarModel.new() if use_avatars else PlayerModel.new()
 	model.name = "Model"
 	add_child(model)
 	model.build(self)
+
+
+## Rebuilds the visual model (after a substitution changed who this is).
+func rebuild_model() -> void:
+	if model != null:
+		remove_child(model)
+		model.queue_free()
+		model = null
+	if is_inside_tree():
+		_make_model()
 
 
 func setup(p_role: Role, p_team: int, attrs: PlayerAttributes, p_name: String, number: int) -> void:
@@ -133,7 +153,7 @@ func is_grounded_action() -> bool:
 
 
 func head_position() -> Vector3:
-	return position + facing * 0.08 + Vector3(0, HEAD_HEIGHT + jump_offset, 0)
+	return position + facing * 0.08 + Vector3(0, HEAD_HEIGHT * height_scale + jump_offset, 0)
 
 
 func is_sprinting() -> bool:

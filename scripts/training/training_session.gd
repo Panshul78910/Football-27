@@ -57,8 +57,8 @@ func _ready() -> void:
 	if not DRILLS.has(drill):
 		drill = "free"
 	_rng.randomize()
-	home_team = TeamData.generate("FC Meridian", "MER", Color(0.82, 0.1, 0.16), 27, 78.0)
-	away_team = TeamData.generate("Harbourside Rovers", "HAR", Color(0.12, 0.36, 0.86), 1977, 74.0)
+	home_team = ClubLibrary.make(0)
+	away_team = ClubLibrary.make(1)
 
 	stadium = StadiumBuilder.new().configure(DebugCapture.stadium_overrides({"stadium": "training", "time": "day", "weather": "clear",
 		"home_color": home_team.primary_color, "away_color": away_team.primary_color, "home_name": home_team.short_name, "away_name": away_team.short_name}))
@@ -133,6 +133,8 @@ func _spawn(team: TeamData, idx: int, team_id: int, role: FootballPlayer.Role) -
 	p.kit_shorts = team.shorts_color if role != FootballPlayer.Role.GOALKEEPER else team.keeper_color.darkened(0.5)
 	p.kit_socks = p.kit_primary
 	p.kit_def = team.kit("keeper") if role == FootballPlayer.Role.GOALKEEPER else team.kit("home")
+	if idx < team.starter_records.size():
+		MatchFactory.apply_record(p, team.starter_records[idx], team)
 	var tones := [Color(0.93, 0.76, 0.62), Color(0.78, 0.58, 0.44), Color(0.55, 0.38, 0.26), Color(0.36, 0.24, 0.16)]
 	var hairs := [Color(0.08, 0.06, 0.05), Color(0.25, 0.15, 0.08), Color(0.55, 0.4, 0.2), Color(0.04, 0.04, 0.04)]
 	var h := hash(p.display_name)

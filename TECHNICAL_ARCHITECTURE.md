@@ -193,6 +193,22 @@ Two levels, both writing only intents (move / sprint / kick / tackle requests):
   volumetric fog only at High+; rain particle count scales with quality.
 - Sessions pass values in (no autoload access from the builder except reading the quality setting).
 
+## 7d. Football database (`scripts/data/`, details in DATABASE.md)
+- `FootballDB` loads `data/database/*.json` (or a valid edited copy in `user://database/`) once via
+  `FootballDB.shared()`. It owns squad editing (`auto_pick`, `swap`, `transfer`, role repair),
+  validation, and conversion to `TeamData` (`team_data(id)`).
+- `PlayerRecord`: the persistent player (biography, 28 ratings, appearance reference). It computes
+  overall and potential by position group and converts to the runtime `PlayerAttributes`.
+- `DBGenerator` builds the fictional base data deterministically; `DBCsv` handles CSV/JSON export
+  and merging import. The import enforces provenance and validates everything before anything is applied.
+- `ClubLibrary` is now a thin DB-backed list. `MatchFactory.apply_record` puts identity, appearance,
+  height, build and set-piece roles on each `FootballPlayer`. `MatchRules._choose_taker` prefers
+  designated takers.
+- `Substitutions` (scripts/match) swaps the identity of the same player node at stoppages (keeps
+  formation slot and controller wiring) and rebuilds the visual model. UI: `SquadScreen`
+  (main menu) and `SubsPanel` (pause menu).
+- Core classes still never touch autoloads: the database is passed in or read through `FootballDB`.
+
 ## 8. Directory map
 ```
 project.godot  icon.svg  *.md
@@ -210,6 +226,9 @@ scripts/ai         player_controller.gd, human_controller.gd, support_ai.gd,
                    team_tactics.gd, ai_profile.gd, ai_debug_overlay.gd
 scripts/match      match_rules.gd, match_factory.gd, match_session.gd
 scripts/team       formation.gd, team_data.gd, club_library.gd
+scripts/data       football_db.gd, player_record.gd, db_generator.gd, db_csv.gd
+data/database      meta, nations, competitions, stadiums, teams, players, kits, appearances (.json)
+tools              db_tool.gd / db_tool.ps1 (database CLI)
 scripts/world      stadium_builder.gd, stadium_style.gd, stand_mesher.gd, atmosphere.gd,
                    stadium_screens.gd, surroundings.gd
 scripts/camera     camera_rig.gd, stadium_intro.gd

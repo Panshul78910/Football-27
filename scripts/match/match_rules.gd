@@ -251,6 +251,18 @@ func _choose_taker() -> FootballPlayer:
 	var team_players := _team(restart_team)
 	if team_players.is_empty():
 		return null
+	# Designated takers (squad settings) when they are on the pitch.
+	var role := ""
+	match restart:
+		Restart.PENALTY: role = "penalty"
+		Restart.CORNER: role = "corner"
+		Restart.FREE_KICK:
+			if (restart_spot - FieldDims.goal_centre(ctx.attack_side(restart_team))).length() < 35.0:
+				role = "free_kick"
+	if role != "":
+		for p in team_players:
+			if role in p.set_piece_roles and not p.sent_off and p.role == FootballPlayer.Role.OUTFIELD:
+				return p
 	match restart:
 		Restart.GOAL_KICK:
 			for p in team_players:

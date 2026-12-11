@@ -1,43 +1,32 @@
 class_name ClubLibrary
 extends RefCounted
-## Original, fictional clubs (names, colours and squads are generated — no real
-## clubs, players or kits). [name, short name, kit colour, squad seed, quality,
-## secondary colour, home pattern, away colour, away pattern, boots, boot accent]
-
-const CLUBS := [
-	["FC Meridian", "MER", Color(0.82, 0.1, 0.16), 27, 78.0, Color(0.98, 0.98, 1.0), 4, Color(0.1, 0.11, 0.16), 0, Color(0.95, 0.95, 0.97), Color(0.82, 0.1, 0.16)],
-	["Harbourside Rovers", "HAR", Color(0.12, 0.36, 0.86), 1977, 74.0, Color(0.98, 0.98, 1.0), 2, Color(0.98, 0.85, 0.2), 5, Color(0.05, 0.05, 0.07), Color(0.2, 0.75, 0.95)],
-	["Northgate Athletic", "NOR", Color(0.1, 0.55, 0.3), 4410, 72.0, Color(0.05, 0.25, 0.14), 1, Color(0.96, 0.96, 0.96), 6, Color(0.1, 0.1, 0.12), Color(0.95, 0.8, 0.2)],
-	["Ironvale United", "IRV", Color(0.95, 0.55, 0.1), 812, 70.0, Color(0.08, 0.08, 0.1), 3, Color(0.15, 0.17, 0.22), 2, Color(0.08, 0.08, 0.1), Color(0.95, 0.55, 0.1)],
-	["Port Solenne", "POS", Color(0.48, 0.2, 0.7), 3303, 76.0, Color(0.85, 0.75, 0.35), 5, Color(0.92, 0.92, 0.88), 4, Color(0.92, 0.92, 0.95), Color(0.48, 0.2, 0.7)],
-	["Lakemoor City", "LAK", Color(0.45, 0.75, 0.95), 5150, 73.0, Color(0.98, 0.98, 1.0), 6, Color(0.12, 0.13, 0.3), 1, Color(0.97, 0.45, 0.3), Color(0.98, 0.98, 1.0)],
-]
+## Teams available for matches, by index, from the football database
+## (FootballDB: clubs first, then national teams). All shipped teams are
+## original and fictional.
 
 
 static func count() -> int:
-	return CLUBS.size()
+	return FootballDB.shared().team_order.size()
+
+
+static func team_id(i: int) -> String:
+	var order: Array = FootballDB.shared().team_order
+	return str(order[clampi(i, 0, order.size() - 1)])
+
+
+static func index_of(id: String) -> int:
+	return maxi(FootballDB.shared().team_order.find(id), 0)
 
 
 static func club_name(i: int) -> String:
-	return CLUBS[clampi(i, 0, CLUBS.size() - 1)][0]
+	return str(FootballDB.shared().team(team_id(i)).get("name", "?"))
 
 
 static func make(i: int) -> TeamData:
-	var c: Array = CLUBS[clampi(i, 0, CLUBS.size() - 1)]
-	var t := TeamData.generate(c[0], c[1], c[2], c[3], c[4])
-	t.secondary_color = c[5]
-	t.trim_color = c[5]
-	t.pattern = c[6]
-	t.away_primary = c[7]
-	t.away_secondary = c[2]
-	t.away_shorts = c[7]
-	t.away_pattern = c[8]
-	t.boot_color = c[9]
-	t.boot_accent = c[10]
-	return t
+	return FootballDB.shared().team_data(team_id(i))
 
 
-## Away side switches to a white change kit when the colours would clash.
+## Away side switches to its change kit when the colours would clash.
 static func resolve_clash(home: TeamData, away: TeamData) -> void:
 	var a := home.primary_color
 	var b := away.primary_color

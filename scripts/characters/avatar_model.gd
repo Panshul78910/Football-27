@@ -43,7 +43,8 @@ func build(p: FootballPlayer) -> void:
 	_keeper = p.role == FootballPlayer.Role.GOALKEEPER
 	avatar = FootballerAvatar.new()
 	add_child(avatar)
-	var look := CharacterLook.generate(hash(p.display_name), _keeper)
+	var look := CharacterLook.from_appearance(p.appearance, _keeper, p.height_scale, p.body_mass_index) \
+		if not p.appearance.is_empty() else CharacterLook.generate(hash(p.display_name), _keeper)
 	avatar.apply_look(look)
 	_height = look.height_scale
 	var k: Dictionary = p.kit_def.duplicate() if not p.kit_def.is_empty() else {
