@@ -95,6 +95,7 @@ func _ready() -> void:
 	camera.ball = ball
 	camera.focus_player = human
 	camera.attack_side = 1
+	camera.allow_free = true   # free orbit camera in training
 	add_child(camera)
 	camera.make_current()
 	DebugCapture.apply_camera_args(camera)

@@ -20,6 +20,10 @@ SceneRouter="*res://scripts/autoload/scene_router.gd"
 AudioBank="*res://scripts/autoload/audio_bank.gd"
 DebugCapture="*res://scripts/autoload/debug_capture.gd"
 
+[audio]
+
+general/text_to_speech=true
+
 [display]
 
 window/size/viewport_width=1920

@@ -46,6 +46,9 @@ likeness is used: every footballer is an original, generated character.
 | Football animation clips (kicks, passes, headers, tackles, slides, throw-in, keeper dives/catch/punch, celebrations, reactions) | `scripts/characters/football_anims.gd` | Original key poses, built at runtime |
 | Character variation (looks of every generated player) | `scripts/characters/character_look.gd` | Original |
 | All sound effects + crowd | `scripts/autoload/audio_bank.gd` | Synthesised PCM at start-up |
+| Crowd "ooh", applause, chant, excited-crowd layer, footsteps, tackle thud, PA chime, menu music (original 4-bar loop, Am–F–C–G, 110 bpm) | `scripts/core/audio_synth.gd` | Original, synthesised in a worker thread at start-up; no samples |
+| Commentary and stadium-announcer lines | `scripts/match/commentary.gd`, `scripts/match/match_session.gd` | Original text; spoken only by the user's own system text-to-speech voices (no recorded or cloned voices) |
+| Replay / cut-scene / theatre graphics | `scripts/camera/replay_director.gd`, `scripts/camera/match_cinematics.gd`, `scripts/ui/highlights_screen.gd` | Original |
 | UI theme, logo text | `scripts/ui/ui_theme.gd`, `icon.svg` | Original |
 | Club and player names | `scripts/team/team_data.gd` | Generated fictional names |
 

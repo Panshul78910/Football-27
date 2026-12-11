@@ -330,6 +330,57 @@ func roof_height(side: int) -> float:
 	return stack_height(layout(tiers_for_side(side))) + (0.5 if roof == "gable" else 0.0)
 
 
+## Camera gantry on the broadcast side (side 1): the farthest spot from the
+## pitch up to `want_z` (world Z) that is in open air inside the stand and
+## sees both touchlines over the seats in front and under any roof / upper
+## tier. Height `want_h` is used when it fits. Returns Vector2(z, y).
+func gantry(want_z: float, want_h: float) -> Vector2:
+	var best := Vector2(FieldDims.HALF_WIDTH + 6.0, minf(want_h, 14.0))
+	var z := FieldDims.HALF_WIDTH + 6.0
+	while z <= want_z:
+		var c := _clear_world(z)
+		if c.x < 0.0:
+			break   # behind the stand
+		var lo := c.x + 2.0
+		var hi := c.y - 1.5
+		# Try the wanted height first, then the highest / lowest that fit.
+		for y in [clampf(want_h, lo, hi), hi, lo, (lo + hi) * 0.5]:
+			if hi - lo >= 0.5 and _sees_pitch(Vector2(z, y)):
+				best = Vector2(z, y)
+				break
+		z += 1.0
+	return best
+
+
+## (floor, ceiling) at world z on side 1; floor < 0 = outside the stand.
+func _clear_world(z: float) -> Vector2:
+	var d := z - ring_half().y
+	if d > 0.0:
+		if d > outer_depth() - 1.5:
+			return Vector2(-1.0, -1.0)
+		return clearance_at(1, d)
+	var c := Vector2(0.0, INF)
+	if roof != "none" and roof_sides[1] and d >= roof_cover:
+		c.y = roof_height(1) - 1.2
+	return c
+
+
+## Line of sight from a gantry (z, y) to both touchlines at pitch level.
+func _sees_pitch(cam: Vector2) -> bool:
+	for target in [Vector2(FieldDims.HALF_WIDTH, 0.0), Vector2(-FieldDims.HALF_WIDTH, 0.0)]:
+		var steps := 60
+		for k in range(1, steps):
+			var p := cam.lerp(target, float(k) / steps)
+			if p.x <= FieldDims.HALF_WIDTH:
+				break
+			var c := _clear_world(p.x)
+			if c.x < 0.0:
+				continue
+			if p.y < c.x + 0.4 or p.y > c.y - 0.2:
+				return false
+	return true
+
+
 ## Lowest solid surface above the seats and the seat height itself at offset d
 ## on a side (used to check that cameras are in open air).
 func clearance_at(side: int, d: float) -> Vector2:

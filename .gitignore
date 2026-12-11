@@ -7,3 +7,4 @@ build/
 tests/output/
 *.tmp
 __pycache__/
+override.cfg

@@ -4,7 +4,7 @@
 if (-not (Test-Path "$ProjectDir\.godot\global_script_class_cache.cfg")) {
     & "$PSScriptRoot\run_godot.ps1" -Timeout 300 -- --headless --import | Out-Null
 }
-$log = & "$PSScriptRoot\run_godot.ps1" -Timeout 300 -- --headless -s res://tests/run_tests.gd
+$log = & "$PSScriptRoot\run_godot.ps1" -Timeout 900 -- --headless -s res://tests/run_tests.gd
 $code = $LASTEXITCODE
 $log | Where-Object { $_ -notmatch '^\s+(GDScript backtrace|\[\d+\] )' } | Out-Host
 $scriptErrors = @($log | Select-String 'SCRIPT ERROR').Count

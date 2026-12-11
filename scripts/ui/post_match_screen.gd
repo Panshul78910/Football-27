@@ -2,8 +2,8 @@ class_name PostMatchScreen
 extends Control
 ## Half-time / full-time report: final score with scorers, then tabs —
 ## SUMMARY (man of the match, headline numbers), STATS (team comparison incl.
-## xG), PLAYER RATINGS (both squads), KEY MOMENTS (timeline; video replays are
-## not implemented, so key moments stand in for highlights).
+## xG), PLAYER RATINGS (both squads), KEY MOMENTS (timeline). The HIGHLIGHTS
+## action (set by MatchSession) replays the recorded clips in the stadium.
 
 var title := "FULL-TIME"
 var final := true
@@ -377,7 +377,7 @@ func _moments_page() -> Control:
 		r.add_child(tag)
 		r.add_child(UITheme.display(str(mo["text"]), 24, UITheme.TEXT, 600))
 		list.add_child(r)
-	var note := UITheme.label("Video replays are not implemented yet — the key moments of the match are listed instead.", 16, UITheme.TEXT_DIM)
+	var note := UITheme.label("Goals, saves, woodwork and near misses can be replayed with HIGHLIGHTS (shown when the match produced any).", 16, UITheme.TEXT_DIM)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(note)
 	return v

@@ -10,6 +10,7 @@ const ROOT := [
 	["career", "CAREER MODE", "CAREER MODE", "In development — not playable yet."],
 	["training", "TRAINING", "TRAINING", "Free practice with an AI team-mate, the 60-second Shooting Challenge and 1v1 Attack. Personal bests are saved."],
 	["team", "TEAM MANAGEMENT", "TEAM MANAGEMENT", "Edit squads, line-ups, formations, tactics, captains and set-piece takers; transfer players; import and export CSV — or inspect every footballer in the 3D Squad Viewer."],
+	["theatre", "REPLAY THEATRE", "REPLAY THEATRE", "Watch the highlights saved from your matches — goals, saves, woodwork and near misses — replayed in the original stadium from several camera angles, with slow motion."],
 	["settings", "SETTINGS", "SETTINGS", "Graphics, display and resolution, audio, camera, gameplay, control remapping, gamepad and accessibility."],
 	["exit", "EXIT GAME", "EXIT GAME", "Close FOOTBALL 27. Settings and records are already saved."],
 ]
@@ -76,10 +77,12 @@ func _ready() -> void:
 	_cam.make_current()
 	_build_ui()
 	AudioBank.set_crowd(true)
+	AudioBank.set_music(true)
 
 
 func _exit_tree() -> void:
 	AudioBank.set_crowd(false)
+	AudioBank.set_music(false)
 
 
 func _process(dt: float) -> void:
@@ -191,8 +194,10 @@ func _build_ui() -> void:
 	match want:
 		"match", "kickoff":
 			_activate("kickoff")
-		"tournament", "settings", "squads":
+		"tournament", "settings", "squads", "theatre":
 			_activate(want)
+		"highlights":
+			_activate("theatre")
 		"training", "team":
 			_activate(want)
 		"controls":
@@ -331,6 +336,9 @@ func _show_card(it: Array) -> void:
 		"tournament":
 			var t: Tournament = SceneRouter.tournament if SceneRouter.tournament != null else (Tournament.load_saved() if not DebugCapture.bot else null)
 			extra = ("In progress: %s · %s" % [t.name, "finished" if t.is_finished() else "round %d of %d" % [t.current_round(), t.rounds()]]) if t != null else "No tournament in progress."
+		"theatre":
+			var n := HighlightsStore.list().size()
+			extra = "%d saved match%s." % [n, "" if n == 1 else "es"] if n > 0 else "No saved highlights yet."
 		"shooting":
 			extra = "Personal best: %d" % GameSettings.best_shooting
 		"1v1":
@@ -376,6 +384,10 @@ func _activate(id: String) -> void:
 			_open(host)
 		"viewer":
 			SceneRouter.goto_inspect()
+		"theatre":
+			var hs := HighlightsScreen.new()
+			hs.closed.connect(_close_overlay)
+			_open(hs)
 		"settings":
 			var sp := SettingsPanel.new()
 			sp.closed.connect(_close_overlay)

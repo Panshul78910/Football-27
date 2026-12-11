@@ -13,10 +13,14 @@ extends Node
 ##   --perf                     FPS / frame timings per 240 frames + every hitch, printed at quit
 ##   --perf-live                print them as they happen (console printing can itself cause hitches)
 ##   --stadium=ID --time=day|sunset|night --weather=clear|cloudy|rain|fog
-##   --cam=broadcast|pro|pitch|aerial   gameplay camera mode
+##   --cam=broadcast|dynamic|tele|wide|player|pitch|aerial|free   gameplay camera mode ("pro" = player)
 ##   --cam-pos=x,y,z --cam-look=x,y,z [--cam-fov=deg]   pinned inspection camera
 ##   --no-hud                   hide the match HUD (clean captures)
 ##   --intro                    force the pre-match intro (skipped in automated runs)
+##   --capture-dir=DIR          snap(name) saves event screenshots there (replays, cut-scenes)
+##   --test-goal=S              match: force a shot into the net S seconds after kick-off
+##   --watch-highlights         match (bot): play the highlights reel at full-time
+##   --background               (added by tools/run_godot.ps1) window off-screen, unfocused
 
 var args := {}
 var bot := false
@@ -44,6 +48,17 @@ func _ready() -> void:
 		var wh := str(args["window"]).split("x")
 		if wh.size() == 2:
 			DisplayServer.window_set_size(Vector2i(int(wh[0]), int(wh[1])))
+	# Automated windowed runs (tools/run_godot.ps1 passes --position): keep the
+	# window off-screen and unfocusable so it never covers what the user is doing.
+	if args.has("background") and DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
+		DisplayServer.window_set_position(Vector2i(-30000, -30000))
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+		if not args.has("window"):
+			DisplayServer.window_set_size(Vector2i(1600, 900))
+	if args.has("capture") or args.has("capture-dir"):
+		get_tree().create_timer(1.0).timeout.connect(func() -> void:
+			print("[capture] window at %s size %s mode %d" % [DisplayServer.window_get_position(), DisplayServer.window_get_size(), DisplayServer.window_get_mode()]))
 	if args.get("scene", "") == "training":
 		SceneRouter.drill_id = args.get("drill", "free")
 		get_tree().change_scene_to_file.call_deferred(SceneRouter.TRAINING)
@@ -67,8 +82,12 @@ func stadium_overrides(cfg: Dictionary) -> Dictionary:
 ## Applies --cam / --cam-pos / --cam-look to a CameraRig.
 func apply_camera_args(cam: CameraRig) -> void:
 	if args.has("cam"):
-		var modes := ["broadcast", "pro", "pitch", "aerial"]
-		var i := modes.find(str(args["cam"]))
+		var want := str(args["cam"])
+		if want == "pro":
+			want = "player"
+		if want == "free":
+			cam.allow_free = true
+		var i := CameraRig.MODE_IDS.find(want)
 		if i >= 0:
 			cam.mode = i as CameraRig.Mode
 	if args.has("cam-pos") and args.has("cam-look"):
@@ -78,6 +97,19 @@ func apply_camera_args(cam: CameraRig) -> void:
 static func _vec(s: String) -> Vector3:
 	var p := s.split(",")
 	return Vector3(float(p[0]), float(p[1]), float(p[2])) if p.size() == 3 else Vector3.ZERO
+
+
+## Event screenshot for --capture-dir (no-op otherwise / headless).
+func snap(shot_name: String) -> void:
+	if not args.has("capture-dir") or DisplayServer.get_name() == "headless":
+		return
+	var dir := str(args["capture-dir"])
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://").path_join(dir) if dir.is_relative_path() else dir)
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	var path := (ProjectSettings.globalize_path("res://").path_join(dir) if dir.is_relative_path() else dir).path_join(shot_name + ".png")
+	img.save_png(path)
+	log_event("snap " + shot_name)
 
 
 func log_event(text: String) -> void:

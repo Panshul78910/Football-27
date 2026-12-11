@@ -162,6 +162,38 @@ fixtures end with CONTINUE (record, simulate the round, save unless bot, back to
 Pitfalls: in `_ready` use `set_anchors_and_offsets_preset` (plain `set_anchors_preset` keeps the
 current 0×0 rect); `UITheme.reveal` only fades container children and stretched controls.
 
+## 6e. Broadcast presentation (`scripts/camera/`, `scripts/match/`)
+- **Cameras** — `CameraRig.frame(mode, focus, player, ball_vel, spread, height, distance, side)` is a
+  pure function (unit-tested) for 8 modes: broadcast, dynamic (leans into the attack, widens with ball
+  speed), tele (long lens from a gantry, lens chosen to frame ~34 m), wide tactical, player, pitch-side,
+  aerial, free (training only: orbit with right stick / right mouse). The focus blends ball, controlled
+  player and look-ahead; `spread` (ball–player separation + ball speed) widens the shot.
+  `StadiumStyle.gantry()` finds the farthest open-air spot in the broadcast stand with line of sight to
+  both touchlines, so far cameras never sit inside seats or roofs.
+- **Replays** — `ReplayRecorder` stores 60 Hz frames (flat `PackedFloat32Array`: ball + per player
+  position, yaw, velocity, action state, kick kind, visibility, stamina) in a 20 s ring buffer, marks
+  goals / saves / woodwork / near misses and cuts clips (6 s before, 1.5 s after; max 16, goals kept).
+  `ReplayDirector` pauses the simulation (the session stops ticking), snapshots the live state, applies
+  interpolated frames, drives each model's `animate()` (so kicks / dives replay with their clips), directs
+  the camera (main, behind the goal, player cam, reverse, tele) and uses `Engine.time_scale` for slow
+  motion; afterwards it restores the snapshot exactly. Replays are state recordings, not re-simulation,
+  so they are exact and independent of AI randomness.
+- **Highlights** — `HighlightsStore` saves the match config + clips to `user://highlights/*.f27h`
+  (newest 20; never in bot runs). The Replay Theatre rebuilds the match scene from the config (teams,
+  kits, stadium, conditions) and plays the reel. Players appear as the clubs' current squads.
+- **Cut-scenes** — `MatchCinematics`: walk-out (players posed directly while the sim is paused, then
+  restored to kick-off positions), team sheets, key-player close-ups, goal celebration follow-cam,
+  half-time / full-time stadium orbit, player of the match. All skippable; automated runs only with `--cutscenes`.
+- **Audio** — `AudioSynth` (pure) synthesises the newer sounds and the menu music; `AudioBank` builds
+  them in a `WorkerThreadPool` task (no start-up stall) and mixes the crowd bed, an excited layer driven
+  by `set_intensity()` (ball near goal, recent shot), a chant loop on goals, the PA chime and music.
+  Footsteps play for players within 24 m of the camera (stride from speed, rate-limited).
+- **Commentary** — `Commentary` (pure): line banks per event, placeholder filling, priority-based pacing
+  (low-priority lines need 3.5–7 s of silence, goals / cards / results always speak), no repeat until most
+  of a bank has been used, no two consecutive lines with the same opening. `MatchVoice` shows captions and,
+  in *Captions + voice* mode, speaks through `DisplayServer.tts_speak` with the system's own voices; the
+  PA announcer uses a queued second voice. Silent in automated runs (lines are logged).
+
 ## 7. Testing infrastructure
 - `tests/run_tests.gd` (SceneTree script) + `TestBase`; tests must end with `done()` so runtime
   errors cannot masquerade as passes. `tools/run_tests.ps1` additionally fails on any

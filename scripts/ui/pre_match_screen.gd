@@ -110,6 +110,13 @@ func _ready() -> void:
 	foot.add_child(_next)
 	_refresh_teams()
 	_go(clampi(int(str(DebugCapture.args.get("prematch-step", "1"))) - 1, 0, STEPS.size() - 1))
+	# End-to-end test hook (bot runs only): step through every page, then kick off.
+	if DebugCapture.bot and DebugCapture.args.has("flow-test"):
+		for i in STEPS.size():
+			get_tree().create_timer(1.2 + i * 1.6).timeout.connect(func() -> void:
+				DebugCapture.snap("prematch_%d" % (_step + 1))
+				DebugCapture.log_event("flow: pre-match step %d (%s)" % [_step + 1, STEPS[_step]])
+				get_tree().create_timer(0.3).timeout.connect(_forward))
 
 
 func focus_first() -> void:
@@ -641,7 +648,7 @@ func _kick_off() -> void:
 		"away_formation": "club",
 		"tactics": "club",
 		"away_tactics": "club",
-		"half_seconds": GameSettings.half_real_seconds(),
+		"half_seconds": float(str(DebugCapture.args["half-seconds"])) if DebugCapture.bot and DebugCapture.args.has("half-seconds") else GameSettings.half_real_seconds(),
 		"human_team": [0, 1, -1][side],
 		"home_kit": "away" if home_kit == 1 else "home",
 		"away_kit": "away" if away_kit == 1 else "home",

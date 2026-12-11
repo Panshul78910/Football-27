@@ -7,6 +7,7 @@ Arc 140V, window 1600×900 (UI authored at 1920×1080).
 ```powershell
 .\tools\run_tests.ps1      # unit tests; non-zero exit on any failure or SCRIPT ERROR
 .\tools\smoke_all.ps1      # 3 drill soaks (75 s simulated each, bot-driven) + 4 screenshots
+.\tools\run_godot.ps1 -Timeout 600 -- --fixed-fps 60 -- --menu-panel=kickoff --bot --flow-test --intro --cutscenes --half-seconds=20 --test-goal=4 --watch-highlights --capture-dir=tests/output/flow --quit-frames=10500   # end-to-end presentation flow
 .\tools\run_godot.ps1 -Timeout 400 -- --headless -s res://tests/diag_match.gd -- --seconds=180 --seed=11   # AI match diagnostic
 .\tools\run_godot.ps1 -Timeout 1500 -- --headless -s res://tests/ai_sim.gd -- --seeds=1+2+3+4 --seconds=450   # seeded AI metrics
 .\tools\run_godot.ps1 -Timeout 150 -- -- --scene=match --bot --ai-debug=2 --capture=tests/output/ai_debug2.png --capture-frames=2200   # AI overlay
@@ -18,7 +19,16 @@ Arc 140V, window 1600×900 (UI authored at 1920×1080).
 .\tools\run_godot.ps1 -Timeout 200 -- -- --scene=match --stadium=international --time=night --weather=rain --bot --perf --quit-frames=1500
 ```
 
-## 2. Unit tests — 79 / 79 passing
+## 2. Unit tests — 86 / 86 passing
+(`test_broadcast` adds 7 (2026-12-11): every camera mode at 3 heights stays above the grass, looks
+near the action with a sane lens; height / distance settings move the camera; tele uses a long lens;
+the dynamic camera widens with ball speed; camera gantries in all 6 stadiums are in open air and see
+both touchlines; replay recording at 60 Hz, interpolation, clamping, exact restore of the live state and
+the simulation continuing; 20 s ring buffer, marked moment → 7.5 s clip, pack / unpack identical, reel
+cap keeps every goal; highlights file save / list / load with objects dropped from the config;
+commentary uses every goal line across 40 goals with no immediate repeat, a save line returns only after
+most of its bank, low-priority lines are paced, goals always speak, no gendered pronouns; every
+synthesised sound is finite, audible and unclipped, the music loop is 4 bars at 110 bpm with a smooth seam.)
 (`test_presentation` adds 7 (2026-12-11): xG reference values (6 m ≈ 0.47, penalty spot ≈ 0.20,
 20 m ≈ 0.06), angle / pressure / chip effects and symmetry; per-player stats from match events
 (completed / intercepted passes, saves, shots on target, goal + assist, fouls / cards), ratings and
@@ -75,6 +85,33 @@ no assertion fails; the PowerShell wrapper also fails the run on any `SCRIPT ERR
   "star player"; HUD visible behind the match report; squad screen still calling competitions "data only".
 - Full 11v11 bot match (300 s halves, headless): kick-off → half-time → full-time, 10 AI substitutions,
   0 script errors. `smoke_all.ps1`: all drills pass, all captures OK.
+
+## 2d. Broadcast presentation runs (2026-12-11)
+All windowed runs off-screen and silent (`run_godot.ps1` background mode; window position verified at
+(−30000, −30000) with valid captures).
+- **End-to-end flow** (menu → pre-match TEAMS / CONDITIONS / LINE-UP / PREVIEW → KICK OFF → loading →
+  stadium intro → walk-out with PA welcome → team sheets → kick-off → forced goal → commentary + PA goal
+  announcement → celebration cam → instant replay (3 angles) → half-time shot + report → second half with
+  AI substitutions announced → added-time board → full-time shot → player of the match → full-time report
+  → highlights reel): completed, 0 script errors. Event screenshots inspected (`tests/output/flow4/`).
+- **Full-length soak** (11v11, 300 s halves, headless `--fixed-fps 120`, with recorder, commentary, crowd
+  intensity and footsteps active): kick-off → half-time → full-time, 1 highlight clip cut, 0 script errors.
+  `run_tests.ps1` 86 / 86, `smoke_all.ps1` all drills and captures OK, `compile_all` 0 failures.
+- **Replay Theatre**: a test highlights file (`tests/make_test_highlights.gd`) was listed, watched in the
+  rebuilt Spanish stadium at sunset and the screen returned to the list; the test file was then deleted.
+- **Camera modes**: all 8 captured in a bot match (free camera in training); tele / wide first looked at
+  the inside of the stand (gantry inside the seating) → stadium-aware gantries with a line-of-sight test;
+  re-captured in 3 stadium styles.
+- **Bugs found and fixed**: forced-test shot hit the post / was saved (hook only); player of the match
+  had been substituted off → falls back to the best-rated player still on; simultaneous substitutions
+  made PA announcements overlap → queued; "1 minutes" wording; replay labels unreadable over the ad
+  boards → panel; HT / FT orbit clipped the roof → wider, higher orbit; crowd "ooh", chant and excited
+  layer clipped (peaks 2.4–6.0) → normalised (found by the new audio test); background audio synthesis
+  outlived the AudioBank at quit → the task is awaited in `_exit_tree`.
+- **Test runner bug**: `run_godot.ps1` returned exit code 0 for failing runs (PowerShell's
+  `Start-Process` only reports `ExitCode` if the process handle was read). Fixed and verified with a
+  script that exits 3. Earlier "exit 0" results rested on the printed pass / fail counts and the
+  SCRIPT ERROR scan, which were correct.
 
 ## 3. Gameplay soak tests (headless, `--fixed-fps 120`, AttackerBot as the user)
 Event counts from representative runs (bot is deliberately simple — no skill moves):
@@ -241,7 +278,13 @@ German 41.6k / 35.5k, traditional 10.6k / 8.3k, international 72.2k / 78.5k, tra
 - The rebinding screen was rendered and its logic unit-tested, but not clicked through by a person.
 - Fullscreen toggle, V-Sync toggle and quality presets were not visually verified after switching
   (code paths run without errors at start-up; settings persist).
-- Audio was synthesised and played without errors, but not listened to by a human.
+- Audio was synthesised and played without errors, but not listened to by a human (automated runs use
+  the Dummy audio driver); the new music, crowd layers, footsteps and PA chime have only been checked
+  numerically (level, clipping, loop seam).
+- Text-to-speech commentary (*Captions + voice*) was not heard: automated runs never speak. Which voices
+  exist depends on the Windows installation.
+- Replays, cut-scenes and the theatre were checked from event screenshots, not watched as video; skipping
+  with a real key / pad press was not exercised (the skip path is the same as the end of a sequence).
 - Low/Medium/Ultra quality performance not measured; no other GPUs tested.
 - Main-menu button navigation was not driven automatically (scene start-up verified only).
 - Goal celebrations / conceded / missed-shot reactions are wired to match events but were not seen in a
@@ -278,3 +321,5 @@ German 41.6k / 35.5k, traditional 10.6k / 8.3k, international 72.2k / 78.5k, tra
 | 13 | One shipped keeper (FC Meridian) is rated 86 in a 79-rated XI: a generator outlier, valid but generous | Low | tune generator spread if it matters in play |
 | 8 | Set-piece shapes are snapped into place (hidden by a cut) rather than walked into | Low | presentation choice |
 | 6 | 1v1 drill difficulty against humans unknown (bot wins 1–2/10) | Medium | playtest + tune defender stand-off and tackle rates |
+| 16 | Replay Theatre shows the clubs' current squads: if a squad changed since the match, faces / names differ from the original players (positions and actions are exact) | Low | store appearances in the highlights file |
+| 17 | The `--test-goal` hook moves the ball directly, so its goal does not count as a shot in the stats | Low (test hook only) | — |

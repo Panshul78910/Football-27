@@ -265,13 +265,24 @@ func _page_audio() -> void:
 		AudioBank.refresh_crowd_volume())
 	_slider("Match effects", "Ball strikes, posts, nets, whistles and crowd reactions.", gs.effects_volume, func(x: float) -> void: gs.effects_volume = x)
 	_slider("Menu sounds", "Interface clicks and highlights.", gs.menu_volume, func(x: float) -> void: gs.menu_volume = x)
+	_slider("Music", "Original menu music.", gs.music_volume, func(x: float) -> void:
+		gs.music_volume = x
+		AudioBank.refresh_music_volume())
+	_sel("Commentary", "Event-driven commentary: captions on screen, optionally read aloud by your system's text-to-speech voice (no recorded or cloned voices).",
+		["Off", "Captions", "Captions + voice"], gs.commentary, func(i: int) -> void: gs.commentary = i)
+	_toggle("Stadium announcer", "PA chime and announcements: line-ups, goals, substitutions, added time.", gs.announcer, func(b: bool) -> void: gs.announcer = b)
 
 
 func _page_camera() -> void:
-	_sel("Match camera", "Starting camera (C / Back cycles it during play).", gs.CAMERA_NAMES, gs.camera_mode, func(i: int) -> void: gs.camera_mode = i)
-	_sel("Camera distance", "Height and distance of the broadcast and pro cameras.", gs.ZOOM_NAMES, gs.camera_zoom, func(i: int) -> void: gs.camera_zoom = i)
+	_sel("Match camera", "Starting camera (C / Back cycles it during play). Broadcast: classic TV side view · Dynamic: closer, leans into the attack · Tele: far long-lens TV view · Wide tactical: both team shapes · Player: behind your player · Pitch-side · Aerial. Training adds a free orbit camera (right stick / right mouse drag, wheel).",
+		gs.CAMERA_NAMES.slice(0, gs.CAMERA_NAMES.size() - 1), gs.camera_mode, func(i: int) -> void: gs.camera_mode = i)
+	_slider("Camera height", "Raises or lowers every gameplay camera.", gs.camera_height, func(v: float) -> void: gs.camera_height = v)
+	_slider("Camera distance", "Moves every gameplay camera nearer or further (and widens the lens).", gs.camera_distance, func(v: float) -> void: gs.camera_distance = v)
 	_toggle("Camera shake", "Shake on goals and woodwork.", gs.camera_shake, func(b: bool) -> void: gs.camera_shake = b)
 	_toggle("Stadium intro", "Fly-over of the stadium before kick-off.", gs.show_intro, func(b: bool) -> void: gs.show_intro = b)
+	_toggle("Match cut-scenes", "Tunnel walk-out, line-ups, goal celebrations, half-time / full-time shots and player of the match.", gs.cutscenes, func(b: bool) -> void: gs.cutscenes = b)
+	_toggle("Instant goal replays", "Replay every goal from three angles with slow motion (any button skips).", gs.instant_replays, func(b: bool) -> void: gs.instant_replays = b)
+	_toggle("Save highlights", "Keep each match's highlights for the Replay Theatre (newest 20 matches).", gs.save_highlights, func(b: bool) -> void: gs.save_highlights = b)
 
 
 func _page_gameplay() -> void:

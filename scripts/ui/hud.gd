@@ -481,6 +481,44 @@ func announce(text: String, sub: String = "", color: Color = UITheme.ACCENT, dur
 
 
 ## Feedback for the user's own actions ("TACKLE WON", camera changes, ...).
+var _caption: PanelContainer
+var _caption_label: Label
+var _caption_tag: Label
+var _caption_tw: Tween
+
+
+## Commentary / stadium-announcer subtitle (bottom centre, fades out).
+func caption(text: String, tag := "COMMENTARY", seconds := 4.5) -> void:
+	if _caption == null:
+		_caption = PanelContainer.new()
+		_caption.add_theme_stylebox_override("panel", UITheme.panel_box(UITheme.PANEL))
+		_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 14)
+		_caption_tag = UITheme.caption("", 15, UITheme.ACCENT)
+		h.add_child(_caption_tag)
+		_caption_label = UITheme.label("", 23, UITheme.TEXT, 500)
+		h.add_child(_caption_label)
+		_caption.add_child(h)
+		_caption.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		_caption.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_caption.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_caption.offset_bottom = -170
+		_root.add_child(_caption)
+	_caption_tag.text = tag
+	_caption_label.text = text
+	_caption.reset_size()
+	_caption.offset_left = -_caption.size.x * 0.5
+	_caption.offset_right = _caption.size.x * 0.5
+	_caption.modulate.a = 1.0
+	_caption.visible = true
+	if _caption_tw != null:
+		_caption_tw.kill()
+	_caption_tw = create_tween()
+	_caption_tw.tween_interval(seconds)
+	_caption_tw.tween_property(_caption, "modulate:a", 0.0, 0.4)
+
+
 func toast(text: String, color: Color = UITheme.TEXT) -> void:
 	_toast.text = text
 	_toast.add_theme_color_override("font_color", color)

@@ -170,6 +170,11 @@ func emote(clip: String, duration: float) -> void:
 	_emote_left = duration
 
 
+## [clip, seconds left] (replays suspend and restore emotes).
+func emote_state() -> Array:
+	return [_emote, _emote_left]
+
+
 func set_close_detail(close: bool) -> void:
 	if close != _detail_close:
 		_detail_close = close

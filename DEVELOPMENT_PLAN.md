@@ -51,6 +51,13 @@ Design system, new main menu, loading screen, 4-step pre-match flow, tournament 
 broadcast HUD, match reports with xG / ratings / MOTM / key moments, 7-tab settings incl. gamepad and
 accessibility; checked at 4 window sizes.
 
+## Phase 4e — Broadcast presentation & audio ✅ (2026-12-11)
+Eight camera modes with height / distance settings and stadium-aware gantries; pre-match walk-out,
+line-ups and key-player close-ups; goal celebration cam, half-time / full-time shots, player of the
+match; state-recording replays (instant goal replays from three angles with slow motion, highlights
+reel, saved highlights + Replay Theatre); procedural crowd layers, reactions, footsteps, PA, menu
+music; event-driven commentary (captions + optional system TTS). Automated runs are silent and off-screen.
+
 ## Phase 5 — Feel, balance & rules depth
 1. Human playtesting with keyboard + gamepad; tune AI pass frequency, shot volume, keeper save rate
    (target ~65–70 % of on-target shots), 1v1 balance.
@@ -59,8 +66,9 @@ accessibility; checked at 4 window sizes.
 4. Fix test-teardown reference cycle (`SimContext.dispose()`).
 
 ## Phase 6 — Presentation
-Replays (deterministic re-sim from the input log), weather affecting the ball (friction/bounce),
-crowd audio reacting to danger, simple text commentary feed, photo mode.
+Done in 4e: replays (state recording rather than re-simulation), crowd audio reacting to danger,
+commentary. Remaining: weather affecting the ball (friction / bounce), photo mode, recorded voice
+commentary if a licensed source is found.
 
 ## Phase 7 — Modes & persistence
 Knock-out cups with shoot-outs, kit creator, career-lite, save slots (league tournaments and

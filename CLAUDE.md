@@ -24,6 +24,10 @@ Original 3D football simulation, native Windows, **Godot 4.7.2 stable + GDScript
   (override with `$env:GODOT`). Resolved by `tools/godot.ps1`.
 - **Always run Godot through `tools/run_godot.ps1`** (hard timeout; a GDScript error in a
   `-s` script otherwise hangs forever because `quit()` is never reached).
+- **Automated runs are silent and off-screen** (the user works / watches films while tests run):
+  `run_godot.ps1` adds `--audio-driver Dummy`, the user arg `--background` and a temporary
+  `override.cfg` (8×8 borderless unfocusable window that the game then moves off-screen). Set
+  `$env:F27_FOREGROUND=1` only when a visible window is really needed. Never speak via TTS in automated runs.
 
 ## Commands (PowerShell, from the project root)
 ```powershell
@@ -37,7 +41,7 @@ User args after the second `--`: `--scene=menu|training|match --drill=free|shoot
 --capture=PATH --capture-frames=N --quit-frames=N --log-events --format=11v11|5v5 --half-seconds=N
 --force-restart=corner|freekick|penalty|throwin --menu-panel=match|bindings|controls|settings
 --stadium=english|spanish|german|traditional|international|training --time=day|sunset|night
---weather=clear|cloudy|rain|fog --cam=broadcast|pro|pitch|aerial --cam-pos=x,y,z --cam-look=x,y,z
+--weather=clear|cloudy|rain|fog --cam=MODE (see below) --cam-pos=x,y,z --cam-look=x,y,z
 --cam-fov=DEG --no-hud --intro`
 (see `scripts/autoload/debug_capture.gd`).
 Inspect args: `--scene=inspect --inspect-club=N --inspect-player=N --inspect-kit=home|away|keeper
@@ -63,6 +67,11 @@ AI metrics (seeded, per 90 sim minutes): `.\tools\run_godot.ps1 -Timeout 1300 --
 seeds joined with `+` because PowerShell splits commas). Match args: `--difficulty=N|Name --home-tactics --away-tactics
 --home-formation --away-formation --ai-debug=1|2` (F3 cycles the AI overlay in game).
 `--fixed-fps 120` makes headless runs deterministic-rate and faster than real time.
+Broadcast args: `--cam=broadcast|dynamic|tele|wide|player|pitch|aerial|free`, `--cutscenes` (cut-scenes in
+bot runs), `--test-goal=S` (forced goal), `--watch-highlights` (reel at full-time), `--capture-dir=DIR`
+(event screenshots via `DebugCapture.snap`), `--flow-test` (bot: steps the pre-match screens / theatre).
+End-to-end flow: `.\tools\run_godot.ps1 -Timeout 600 -- --fixed-fps 60 -- --menu-panel=kickoff --bot --flow-test --intro --cutscenes --half-seconds=20 --test-goal=4 --watch-highlights --capture-dir=tests/output/flow --quit-frames=10500`.
+Replays restore state through `ReplayRecorder.capture/apply`; anything new a model's `animate()` reads must be recorded there.
 
 ## Architecture (details in TECHNICAL_ARCHITECTURE.md)
 - `scripts/ball/` pure physics (`BallPhysics`, `BallState`, `BallWorld`) — **no scene or autoload

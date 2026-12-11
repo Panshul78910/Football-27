@@ -75,7 +75,7 @@ Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 par
   radar with colour-blind markers, big GOAL / PENALTY announcements, controller rumble
 - ✅ Half-time / full-time report: score with scorers, SUMMARY (man of the match), STATS (possession,
   shots, on target, xG, passes, pass accuracy, tackles, fouls, cards, corners, offsides), PLAYER RATINGS
-  (both squads, minutes, goals / assists / cards, MOTM), KEY MOMENTS timeline; video highlights ⬜ (labelled)
+  (both squads, minutes, goals / assists / cards, MOTM), KEY MOMENTS timeline; HIGHLIGHTS reel (Phase 4e)
 - ✅ Expected goals (approximate logistic model, documented in TECHNICAL_ARCHITECTURE §6c) and player
   ratings (documented formula) from `MatchStats`
 - ✅ Settings, 7 tabs: display & graphics (display mode, window size, V-Sync, frame cap, quality,
@@ -83,7 +83,24 @@ Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 par
   (remapping), gamepad (button glyph style, stick dead zone, vibration), accessibility (text size,
   colour-blind markers, reduce motion, camera shake)
 - ✅ Pause menu restyled (score / clock context line, substitutions, settings, controls)
-- ⬜ Replays, commentary
+
+## Broadcast presentation & audio (Phase 4e — 2026-12-11)
+- ✅ Cameras: Broadcast, Dynamic, Tele, Wide tactical, Player, Pitch-side, Aerial (C / Back cycles) and a
+  Free orbit camera in training; ball- and player-aware framing; camera height and distance sliders
+- ✅ Pre-match: stadium fly-over → teams walk out of the tunnel → line-up with team sheets → key-player
+  close-ups (PA welcome announcement); skippable; Settings → Camera → Match cut-scenes
+- ✅ Goal celebration follow-cam, half-time / full-time stadium shots with the score, player-of-the-match close-up
+- ✅ Replays: instant goal replays (main camera real time → behind the goal ×0.35 → player cam ×0.5),
+  any button skips; HIGHLIGHTS button on the half-time / full-time report (goals, saves, woodwork, near
+  misses); highlights saved at full-time and watchable in the new REPLAY THEATRE (main menu)
+- ✅ Audio: crowd bed + excited layer following danger, chants on goals, "ooh" on near misses / saves /
+  woodwork, applause at kick-off / breaks, tackle thuds, footsteps near the camera, PA chime, original menu
+  music with a Music volume slider; crowd sounds follow the Crowd slider
+- ✅ Commentary: original, event-driven (kick-off, goals incl. equalisers / turnarounds / own goals, shots,
+  saves, misses, woodwork, fouls, cards, penalties, offside, corners, substitutions, tackles, long passes,
+  possession spells, late game, added time, replays, half-time, results); captions or captions + system
+  text-to-speech; anti-repetition. Stadium announcer: welcome, goals, substitutions, added time.
+- ⬜ Recorded commentary voices (none licensed); replay angle choice by the user; editing / exporting clips as video
 
 ## Stadiums & atmosphere (Phase 4)
 - ✅ Procedural, modular stadium system: `StadiumStyle` parameter sets → `StandMesher` profile sweeps (tiers with treads/risers, fascias, soffits, back walls, overhanging upper tiers, curved corners, continuous bowls) → `StadiumBuilder`
@@ -151,6 +168,7 @@ Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 par
 ## Modes
 - ✅ Exhibition match (play or watch), Training Ground, Shooting Challenge, 1v1 Attack
 - ✅ Tournament (league format) — see above
+- ✅ Replay Theatre (saved highlights)
 - ⬜ Set-piece training, career mode, knock-out cups
 
 ## Next actions

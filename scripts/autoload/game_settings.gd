@@ -9,8 +9,8 @@ const PATH := "user://settings.cfg"
 const QUALITY_NAMES := ["Low", "Medium", "High", "Ultra"]
 ## AI difficulty = decision quality (see AIProfile), never physical advantages.
 const DIFFICULTY_NAMES := ["Beginner", "Amateur", "Professional", "World Class", "Legendary"]
-const CAMERA_NAMES := ["Broadcast", "Pro (behind player)", "Pitch-side", "Aerial"]
-const ZOOM_NAMES := ["Near", "Normal", "Far"]
+## Order matches CameraRig.Mode; "Free" is offered in training only.
+const CAMERA_NAMES := ["Broadcast", "Dynamic", "Tele", "Wide tactical", "Player", "Pitch-side", "Aerial", "Free (training)"]
 ## Real minutes per match (two halves); the clock always shows 90 minutes.
 const MATCH_LENGTHS := [4, 6, 10, 16, 20, 30, 90]
 const DISPLAY_MODES := ["Windowed", "Borderless fullscreen", "Exclusive fullscreen"]
@@ -34,11 +34,14 @@ var quality := 2
 ## 1 = rigged MakeHuman-based footballers, 0 = light primitive bodies.
 var player_models := 1
 var camera_mode := 0
-var camera_zoom := 1
+## Camera height / distance 0..1 (0.5 = default framing), all modes.
+var camera_height := 0.5
+var camera_distance := 0.5
 var master_volume := 0.8
 var crowd_volume := 0.6
 var effects_volume := 0.9
 var menu_volume := 0.7
+var music_volume := 0.5
 var camera_shake := true
 var pad_deadzone := 2          # index into DEADZONES
 var vibration := true
@@ -55,6 +58,13 @@ var stadium := 0               # index into StadiumStyle.IDS
 var time_of_day := 0           # index into Atmosphere.TIMES
 var weather := 0               # index into Atmosphere.WEATHERS
 var show_intro := true
+## Presentation: instant goal replays, auto-saved highlights, cut-scenes,
+## commentary (0 off, 1 captions, 2 captions + system voice), PA announcer.
+var instant_replays := true
+var save_highlights := true
+var cutscenes := true
+var commentary := 1
+var announcer := true
 ## Per-action binding overrides: action -> {"key": physical keycode, "joy": encoded pad input}
 var bindings := {}
 
@@ -89,6 +99,7 @@ func load_settings() -> void:
 	fps_limit = int(cfg.get_value("display", "fps_limit", fps_limit))
 	effects_volume = float(cfg.get_value("audio", "effects", effects_volume))
 	menu_volume = float(cfg.get_value("audio", "menu", menu_volume))
+	music_volume = float(cfg.get_value("audio", "music", music_volume))
 	camera_shake = bool(cfg.get_value("gameplay", "camera_shake", camera_shake))
 	pad_deadzone = int(cfg.get_value("input", "pad_deadzone", pad_deadzone))
 	vibration = bool(cfg.get_value("input", "vibration", vibration))
@@ -99,8 +110,14 @@ func load_settings() -> void:
 	vsync = cfg.get_value("display", "vsync", vsync)
 	quality = cfg.get_value("display", "quality", quality)
 	player_models = cfg.get_value("display", "player_models", player_models)
-	camera_mode = cfg.get_value("gameplay", "camera_mode", camera_mode)
-	camera_zoom = cfg.get_value("gameplay", "camera_zoom", camera_zoom)
+	camera_mode = int(cfg.get_value("gameplay", "camera_mode", camera_mode))
+	if not cfg.has_section_key("gameplay", "camera_height"):
+		# Settings from before the camera rework: 4 modes and a 3-step zoom.
+		camera_mode = [0, 4, 5, 6][clampi(camera_mode, 0, 3)]
+		camera_distance = [0.2, 0.5, 0.85][clampi(int(cfg.get_value("gameplay", "camera_zoom", 1)), 0, 2)]
+	camera_height = clampf(float(cfg.get_value("gameplay", "camera_height", camera_height)), 0.0, 1.0)
+	camera_distance = clampf(float(cfg.get_value("gameplay", "camera_distance", camera_distance)), 0.0, 1.0)
+	camera_mode = clampi(camera_mode, 0, CAMERA_NAMES.size() - 2)
 	if cfg.has_section_key("gameplay", "difficulty_level"):
 		difficulty = clampi(int(cfg.get_value("gameplay", "difficulty_level", difficulty)), 0, 4)
 	elif cfg.has_section_key("gameplay", "difficulty"):
@@ -117,6 +134,11 @@ func load_settings() -> void:
 	time_of_day = cfg.get_value("match", "time_of_day", time_of_day)
 	weather = cfg.get_value("match", "weather", weather)
 	show_intro = cfg.get_value("match", "show_intro", show_intro)
+	instant_replays = bool(cfg.get_value("match", "instant_replays", instant_replays))
+	save_highlights = bool(cfg.get_value("match", "save_highlights", save_highlights))
+	cutscenes = bool(cfg.get_value("match", "cutscenes", cutscenes))
+	commentary = clampi(int(cfg.get_value("audio", "commentary", commentary)), 0, 2)
+	announcer = bool(cfg.get_value("audio", "announcer", announcer))
 	bindings = cfg.get_value("input", "bindings", {})
 	if typeof(bindings) != TYPE_DICTIONARY:
 		bindings = {}
@@ -132,6 +154,7 @@ func save_settings() -> void:
 	cfg.set_value("display", "fps_limit", fps_limit)
 	cfg.set_value("audio", "effects", effects_volume)
 	cfg.set_value("audio", "menu", menu_volume)
+	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("gameplay", "camera_shake", camera_shake)
 	cfg.set_value("input", "pad_deadzone", pad_deadzone)
 	cfg.set_value("input", "vibration", vibration)
@@ -143,7 +166,8 @@ func save_settings() -> void:
 	cfg.set_value("display", "quality", quality)
 	cfg.set_value("display", "player_models", player_models)
 	cfg.set_value("gameplay", "camera_mode", camera_mode)
-	cfg.set_value("gameplay", "camera_zoom", camera_zoom)
+	cfg.set_value("gameplay", "camera_height", camera_height)
+	cfg.set_value("gameplay", "camera_distance", camera_distance)
 	cfg.set_value("gameplay", "difficulty_level", difficulty)
 	cfg.set_value("gameplay", "show_help", show_help)
 	cfg.set_value("audio", "master", master_volume)
@@ -156,6 +180,11 @@ func save_settings() -> void:
 	cfg.set_value("match", "time_of_day", time_of_day)
 	cfg.set_value("match", "weather", weather)
 	cfg.set_value("match", "show_intro", show_intro)
+	cfg.set_value("match", "instant_replays", instant_replays)
+	cfg.set_value("match", "save_highlights", save_highlights)
+	cfg.set_value("match", "cutscenes", cutscenes)
+	cfg.set_value("audio", "commentary", commentary)
+	cfg.set_value("audio", "announcer", announcer)
 	cfg.set_value("input", "bindings", bindings)
 	var err := cfg.save(PATH)
 	if err != OK:
@@ -167,7 +196,8 @@ func apply() -> void:
 	fullscreen = display_mode > 0
 	var dc := get_node_or_null("/root/DebugCapture")
 	# Automated captures size the window themselves (--resolution); leave it alone.
-	var managed_window: bool = DisplayServer.get_name() != "headless" and not (dc != null and dc.args.has("capture"))
+	var managed_window: bool = DisplayServer.get_name() != "headless" and not (dc != null and dc.args.has("capture")) \
+		and not OS.get_cmdline_user_args().has("--background")   # automated runs park the window off-screen
 	if managed_window:
 		var want: int = [DisplayServer.WINDOW_MODE_WINDOWED, DisplayServer.WINDOW_MODE_FULLSCREEN,
 			DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN][display_mode]

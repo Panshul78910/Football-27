@@ -4,7 +4,9 @@ extends Node
 ## All streams are generated once at startup as 16-bit mono PCM.
 
 const RATE := 22050
-const POOL_SIZE := 10
+const POOL_SIZE := 18
+## Sounds treated as crowd (crowd volume) rather than match effects.
+const CROWD_SOUNDS := ["cheer", "groan", "ooh", "applause"]
 
 var streams: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
@@ -13,6 +15,17 @@ var _crowd: AudioStreamPlayer
 var _crowd_target_db := -80.0
 var _crowd_active := false
 var _rng := RandomNumberGenerator.new()
+## Excited-crowd layer (follows set_intensity), chant loop, menu music, PA.
+var _hot: AudioStreamPlayer
+var _chant: AudioStreamPlayer
+var _music: AudioStreamPlayer
+var _pa: AudioStreamPlayer
+var _intensity := 0.0
+var _chant_left := 0.0
+var _music_on := false
+var _bg_task := -1
+var _bg_streams := {}
+var _bg_mutex := Mutex.new()
 
 
 func _ready() -> void:
@@ -39,20 +52,118 @@ func _ready() -> void:
 	_crowd.stream = streams["crowd"]
 	_crowd.volume_db = -80.0
 	add_child(_crowd)
+	_hot = _loop_player()
+	_chant = _loop_player()
+	_music = _loop_player()
+	_pa = AudioStreamPlayer.new()
+	add_child(_pa)
+	# Heavier sounds and the music are synthesised in the background.
+	_bg_task = WorkerThreadPool.add_task(_synth_background, false, "audio synthesis")
 	print("[AudioBank] synthesised %d sounds in %d ms" % [streams.size(), Time.get_ticks_msec() - t0])
+
+
+func _exit_tree() -> void:
+	if _bg_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_bg_task)
+		_bg_task = -1
+
+
+func _loop_player() -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.volume_db = -80.0
+	add_child(p)
+	return p
+
+
+func _synth_background() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 727
+	var made := {}
+	made["ooh"] = _to_stream(AudioSynth.ooh(rng))
+	made["applause"] = _to_stream(AudioSynth.applause(rng))
+	made["step"] = _to_stream(AudioSynth.step(rng, 1.0))
+	made["step2"] = _to_stream(AudioSynth.step(rng, 1.4))
+	made["tackle"] = _to_stream(AudioSynth.tackle(rng))
+	made["pa_chime"] = _to_stream(AudioSynth.pa_chime())
+	made["chant"] = _to_stream(AudioSynth.chant(rng), true)
+	made["crowd_hot"] = _to_stream(AudioSynth.crowd_hot(rng), true)
+	made["music"] = _to_stream(AudioSynth.music(rng), true)
+	_bg_mutex.lock()
+	_bg_streams = made
+	_bg_mutex.unlock()
+
+
+## Background sounds become available once synthesised (checked per frame).
+func _collect_background() -> void:
+	if _bg_task < 0 or not WorkerThreadPool.is_task_completed(_bg_task):
+		return
+	WorkerThreadPool.wait_for_task_completion(_bg_task)
+	_bg_task = -1
+	_bg_mutex.lock()
+	for k in _bg_streams:
+		streams[k] = _bg_streams[k]
+	_bg_mutex.unlock()
+	_hot.stream = streams["crowd_hot"]
+	_chant.stream = streams["chant"]
+	_music.stream = streams["music"]
+	if _music_on:
+		set_music(true)
+
+
+func ready_sound(sound: String) -> bool:
+	return streams.has(sound)
+
+
+## Danger level of play 0..1 (ball near goal, shots): mixes in the excited layer.
+func set_intensity(x: float) -> void:
+	_intensity = clampf(x, 0.0, 1.0)
+
+
+## Supporters' chant for `secs` (goal celebrations).
+func chant(secs: float) -> void:
+	_chant_left = maxf(_chant_left, secs)
+
+
+func set_music(on: bool) -> void:
+	_music_on = on
+	if on and _music.stream != null and not _music.playing:
+		_music.volume_db = -40.0
+		_music.play()
+
+
+## PA chime (stadium announcements).
+func pa_chime() -> void:
+	if not streams.has("pa_chime"):
+		return
+	_pa.stream = streams["pa_chime"]
+	_pa.volume_db = -8.0 + linear_to_db(maxf(_vol("effects"), 0.0001))
+	_pa.play()
+
+
+func _vol(kind: String) -> float:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null:
+		return 0.7
+	# master volume is applied on the master bus
+	match kind:
+		"crowd":
+			return float(gs.crowd_volume)
+		"music":
+			return float(gs.music_volume)
+		"menu":
+			return float(gs.menu_volume)
+	return float(gs.effects_volume)
 
 
 func play(sound: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if not streams.has(sound):
-		push_warning("Unknown sound '%s'" % sound)
+		if _bg_task < 0 and not _bg_streams.has(sound):
+			push_warning("Unknown sound '%s'" % sound)
 		return
 	var p := _pool[_pool_i]
 	_pool_i = (_pool_i + 1) % POOL_SIZE
 	p.stream = streams[sound]
-	var gs := get_node_or_null("/root/GameSettings")
-	var lin := 1.0
-	if gs != null:
-		lin = float(gs.menu_volume) if sound.begins_with("ui_") else float(gs.effects_volume)
+	var lin := _vol("menu" if sound.begins_with("ui_") else ("crowd" if sound in CROWD_SOUNDS else "effects"))
 	if lin <= 0.001:
 		return
 	p.volume_db = volume_db + linear_to_db(lin)
@@ -70,6 +181,10 @@ func set_crowd(active: bool) -> void:
 
 
 ## Re-reads the crowd volume setting.
+func refresh_music_volume() -> void:
+	pass   # applied every frame in _process
+
+
 func refresh_crowd_volume() -> void:
 	set_crowd(_crowd_active)
 
@@ -77,13 +192,31 @@ func refresh_crowd_volume() -> void:
 func _process(dt: float) -> void:
 	if _crowd == null:
 		return
+	_collect_background()
 	_crowd.volume_db = move_toward(_crowd.volume_db, _crowd_target_db, dt * 30.0)
+	# Excited layer and chant ride on the crowd level.
+	var crowd_lin := _vol("crowd") if _crowd_active else 0.0
+	_layer(_hot, crowd_lin * (0.15 + 0.85 * _intensity) * (1.0 if _intensity > 0.05 else 0.0), -10.0, dt)
+	_chant_left = maxf(0.0, _chant_left - dt)
+	_layer(_chant, crowd_lin * (1.0 if _chant_left > 0.0 else 0.0), -6.0, dt)
+	_layer(_music, _vol("music") * (1.0 if _music_on else 0.0), -12.0, dt)
 	if _crowd.volume_db <= -79.0 and _crowd.playing and _crowd_target_db <= -80.0:
 		_crowd.stop()
 
 
+func _layer(p: AudioStreamPlayer, lin: float, base_db: float, dt: float) -> void:
+	if p.stream == null:
+		return
+	var target := base_db + linear_to_db(lin) if lin > 0.001 else -80.0
+	p.volume_db = move_toward(p.volume_db, target, dt * 24.0)
+	if target > -79.0 and not p.playing:
+		p.play()
+	elif p.playing and p.volume_db <= -79.0 and target <= -79.0:
+		p.stop()
+
+
 # ------------------------------------------------------------ synthesis
-func _to_stream(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
+static func _to_stream(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
 	var data := PackedByteArray()
 	data.resize(samples.size() * 2)
 	for i in samples.size():
