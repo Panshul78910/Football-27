@@ -268,6 +268,29 @@ current 0×0 rect); `UITheme.reveal` only fades container children and stretched
   (main menu) and `SubsPanel` (pause menu).
 - Core classes still never touch autoloads: the database is passed in or read through `FootballDB`.
 
+## 7e. Game modes and saves (`scripts/data/`, `scripts/match/`, `scripts/ui/`)
+- **SaveStore** (`save_store.gd`): slots `<kind>_auto` and `<kind>_1..3` under `user://saves/`. File = JSON
+  envelope `{magic: "F27SAVE", format, kind, label, …, checksum, payload}`; the checksum is SHA-256 of
+  the payload JSON. Writes go to `.tmp` then replace the file, keeping the previous one as
+  `.bak`; a file whose checksum fails is replaced by its backup if that one is valid. `VERSIONS` +
+  `migrate()` upgrade old payloads (tournament v1 → v2).
+- **PenaltyShootout** (pure model: order, ABAB kicks, early finish, sudden death, winner) driven in the
+  engine by **ShootoutDirector** (`MatchRules` shoot-out mode: clock off, penalty restarts at one end,
+  goals counted apart from the score). **ManualKeeperController** reads the stick in camera space,
+  dives on press (before the kick = guess); a diving body blocks along hips → hands. **StandController**
+  holds a spot (walls, waiting players).
+- **Tournament** v2: formats `league` (single or home-and-away), `groups`, `knockout`; groups then a seeded bracket;
+  ties broken by points, goal difference, goals scored, head-to-head points, then name (alphabetical).
+- **Career** (`career.gd`): owns a private copy of the database. Value = 250k × e^(0.15 (OVR − 60)) × age
+  factor; wage = 0.18 % of value per week (≥ 1,500); asking price = value × (1.15 + 0.45 starter /
+  0.2 bench) × (1 + 0.08 × years left). Development: weekly chance 0.06 + 0.12 × minutes/90 +
+  0.05 × (rating − 6.5) for ≤ 24s below potential; season step by age band. Injuries from a weighted
+  table with recovery in days. Board confidence moves with results and objectives; below 15 = sacked.
+- **CustomClub** builds stadium + team + kits + 23 players (`DBGenerator._make_player`, source
+  `f27-custom`) in the user database; ids start with `u_`.
+- Bot hooks: `--menu-panel=career|shootout|custom`, `--career-demo=N`, `--play-next=N` (press PLAY MATCH),
+  flow tests press CONTINUE after competition matches. Bot runs never save.
+
 ## 8. Directory map
 ```
 project.godot  icon.svg  *.md

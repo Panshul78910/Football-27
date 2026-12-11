@@ -1,6 +1,6 @@
 # FOOTBALL 27 — Development Progress
 
-Updated 2026-12-11 · Version 0.1.0 · Phase 5 (football database & squads) complete as listed below — not yet human-playtested
+Updated 2026-12-11 · Version 0.1.0 · Game modes phase (kick-off, training, shoot-out, tournament, career, custom club, save system) complete as listed below — not yet human-playtested
 
 Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 partial · ⬜ not started
 
@@ -165,13 +165,64 @@ Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 par
 - 🟡 Competitions are data only: league, cup and tournament modes are not built (shown as text, not buttons)
 - ⬜ Real-world data: none shipped; the importer is ready for properly licensed data
 
-## Modes
-- ✅ Exhibition match (play or watch), Training Ground, Shooting Challenge, 1v1 Attack
-- ✅ Tournament (league format) — see above
-- ✅ Replay Theatre (saved highlights)
-- ⬜ Set-piece training, career mode, knock-out cups
+## Game modes (2026-12-11)
+**Kick Off**
+- ✅ Friendlies with any teams, kits, stadium, time/weather, difficulty, format (11v11 / 5v5) and length.
+- ✅ Quick rematch: REMATCH (same set-up) and SWAP HOME / AWAY on the full-time screen.
+
+**Training** (seven drills, personal bests saved; bot runs never write them)
+- ✅ Free practice, Shooting Challenge, 1v1 Attack (earlier phases).
+- ✅ Passing Practice: 60 s, three moving team-mates, pass to the highlighted one; 20 m+ passes score double.
+- ✅ Dribbling Challenge: 7-gate slalom against the clock; a missed gate adds 3 s; lower time is better.
+- ✅ Free-Kick Practice: 10 kicks from 18–30 m against a 4-man wall at 9.15 m and the AI keeper.
+- ✅ Penalty Practice: 5 penalties to take, then 5 to save as the goalkeeper (user-controlled dive).
+- 🟡 Not played by a person yet: difficulty of the new drills is unknown (bot results below).
+
+**Penalty shoot-out**
+- ✅ Standalone mode (main menu) and after a drawn knock-out tie: coin toss, alternating takers in
+  squad order (best five first, keepers last), ABAB order, early finish when one side can't catch up,
+  sudden death after five each, correct winner.
+- ✅ Player-controlled shooting (normal shot controls) and goalkeeping (stick = side, up = high,
+  shoot / pass = dive; early guess or late read; a diving body blocks, not only the hands).
+- 🟡 The post-match report after a standalone shoot-out shows the 0–0 match stats (no shoot-out stats tab).
+
+**Tournament**
+- ✅ Four formats: league, league home-and-away, groups + knock-out, knock-out cup (byes for odd counts).
+- ✅ Fixture generation (round robin / seeded groups / bracket), tables with points, goal difference,
+  goals scored, then head-to-head points (last resort: alphabetical); AI fixtures simulated from team strength.
+- ✅ Golden boot and player stats tab, bracket view, trophy ceremony (3-D cup, confetti).
+- ✅ Tournament autosave after every round + 3 manual slots.
+- 🟡 Knock-out draws go straight to penalties (no extra time).
+
+**Career**
+- ✅ Pick a club in any league; season schedule (double round robin), league table, matchdays played
+  in the engine or simulated; multiple seasons with promotion of age, retirements and new youth.
+- ✅ Budgets and wages; transfer windows; negotiation (bid → accepted / counter / rejected, max 3 bids,
+  then wage and contract length); incoming offers you can accept or reject; releases with pay-off;
+  contract renewals; expiring contracts leave at season end.
+- ✅ Player development (weekly from minutes and ratings, season step by age), youth intake / promotion.
+- ✅ Fatigue carried between matches, injuries with recovery time (excluded from selection), auto cover.
+- ✅ Board objectives (league position, budget), board confidence (sacked below 15), achievements,
+  stadium expansion, inbox.
+- 🟡 Simplified: AI clubs only top up their squads (no AI-to-AI transfer market); no cups inside a career;
+  the match simulator is a strength-based model, not the engine.
+
+**Custom club**
+- ✅ Name, short name, city, colours (18-colour palette), 7 kit patterns for home and away, crest shape
+  and initials, formation, squad level (Amateur … Elite) and home stadium (style, name, capacity).
+- ✅ Builds a full 23-player squad, joins a league, and is selectable in Kick Off, Tournament and Career.
+- ✅ Edit or delete later; stored in the user database (`user://database/`).
+
+**Save system**
+- ✅ Separate slots per mode (autosave + 3 manual), SHA-256-checksummed envelope, atomic write with a
+  backup copy, automatic recovery from the backup if a file is corrupted, version stamp + migration
+  (tournament v1 → v2), import of the old single tournament file.
+
+- ✅ Replay Theatre (saved highlights).
 
 ## Next actions
+- Play the new modes and drills yourself; tune drill difficulty and the shoot-out keeper from real play.
+- Extra time in knock-out ties; cups inside a career; an AI-to-AI transfer market.
 0. Look at the stadiums in person (all 6 styles × 3 times × 4 weathers) and say which look wrong.
 1. Human playtest with keyboard and gamepad; tune pass frequency, shot volume, keeper save rate.
 3. Missing laws listed above.

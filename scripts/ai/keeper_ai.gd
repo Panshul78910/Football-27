@@ -236,6 +236,14 @@ func _try_handle(p: FootballPlayer, ctx: SimContext) -> void:
 		ctx.possession.force_holder(p)
 		ctx.events.keeper_save.emit(p, true)
 	else:
+		_deflect(p, ctx)
+
+
+## Parry (or punch, if `_punch`) the ball away from goal.
+func _deflect(p: FootballPlayer, ctx: SimContext) -> void:
+	var ball := ctx.ball
+	var bp := ball.state.position
+	if true:
 		var own_side := -ctx.attack_side(p.team_id)
 		var v := ball.state.velocity
 		var out := Vector3(-absf(v.x) * own_side * 0.35, absf(v.y) * 0.3 + 1.5, v.z * 0.45)

@@ -1,7 +1,7 @@
 # Soak-tests every drill headless with the AttackerBot and captures one
 # rendered screenshot per scene. Fails on any SCRIPT ERROR or timeout.
 $fail = 0
-foreach ($d in 'free', 'shooting', '1v1') {
+foreach ($d in 'free', 'shooting', '1v1', 'passing', 'dribbling', 'freekick', 'penalty') {
     Write-Host "== soak $d" -ForegroundColor Cyan
     $log = & "$PSScriptRoot\run_godot.ps1" -Timeout 300 -- --headless --fixed-fps 120 -- --scene=training --drill=$d --bot --quit-frames=9000
     if ($LASTEXITCODE -ne 0) { Write-Host "  exit code $LASTEXITCODE" -ForegroundColor Red; $fail++ }

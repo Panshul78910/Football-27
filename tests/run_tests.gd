@@ -18,6 +18,7 @@ const SUITES := [
 	"res://tests/test_database.gd",
 	"res://tests/test_presentation.gd",
 	"res://tests/test_broadcast.gd",
+	"res://tests/test_modes.gd",
 ]
 
 var failures := 0
@@ -27,7 +28,13 @@ var passes := 0
 func _initialize() -> void:
 	FootballDB.use_user_override = false   # always the shipped database
 	var t0 := Time.get_ticks_msec()
+	var only := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--suite="):
+			only = arg.trim_prefix("--suite=")
 	for path in SUITES:
+		if only != "" and not path.contains(only):
+			continue
 		var script: GDScript = load(path)
 		if script == null or not script.can_instantiate():
 			print("  FAIL  %s did not compile" % path)

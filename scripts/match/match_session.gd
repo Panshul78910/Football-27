@@ -22,6 +22,13 @@ var subs: Substitutions
 var stats: MatchStats
 ## Tournament fixture index this match decides (-1 = exhibition).
 var fixture := -1
+## "match" (90 minutes) or "shootout" (straight to kicks from the mark).
+var mode := "match"
+## Knock-out tie: a draw at full time goes to penalties.
+var knockout := false
+var shootout_dir: ShootoutDirector = null
+var _pens_text := ""
+var _pens: Array = []
 
 var _human_ctl: HumanController = null
 var _overlay: CanvasLayer = null
@@ -65,14 +72,17 @@ func _ready() -> void:
 		away_i = (home_i + 1) % ClubLibrary.count()
 	# Pre-match line-up edits arrive as a working copy of the database.
 	var mdb: FootballDB = router.match_db if router != null and router.match_db != null else FootballDB.shared()
-	var home := ClubLibrary.make(home_i, mdb)
-	var away := ClubLibrary.make(away_i, mdb)
+	# Team ids (tournament / career fixtures) win over list indices.
+	var home := mdb.team_data(str(config["home_id"])) if config.has("home_id") else ClubLibrary.make(home_i, mdb)
+	var away := mdb.team_data(str(config["away_id"])) if config.has("away_id") else ClubLibrary.make(away_i, mdb)
 	ClubLibrary.wear(home, str(config.get("home_kit", "home")))
 	ClubLibrary.wear(away, str(config.get("away_kit", "home")))
 	ClubLibrary.resolve_clash(home, away)
 	fixture = int(config.get("tournament_fixture", -1))
-	if router == null or router.tournament == null:
+	if router == null or (router.tournament == null and router.career == null):
 		fixture = -1
+	mode = str(config.get("mode", "match"))
+	knockout = bool(config.get("knockout", false)) or mode == "shootout"
 	teams = [home, away]
 	human_team = -1 if (DebugCapture.bot or not _theatre.is_empty()) else int(config.get("human_team", 0))
 	var five := str(config.get("format", "11v11")) == "5v5"
@@ -124,6 +134,11 @@ func _ready() -> void:
 	brains = MatchFactory.build(ctx, rules, teams, [f_home, f_away] as Array[Formation], -1, 1.0, profiles, tactics)
 	for p in ctx.players:
 		add_child(p)
+	# Career: players start at their current match fitness.
+	var fit: Dictionary = config.get("fitness", {})
+	for p: FootballPlayer in ctx.players:
+		if fit.has(p.player_id):
+			p.stamina = clampf(float(fit[p.player_id]), 0.3, 1.0)
 	subs = Substitutions.new(rules, ctx, teams)
 	if human_team >= 0:
 		subs.ai_teams[human_team] = false
@@ -203,6 +218,8 @@ func _ready() -> void:
 		return
 	var want_intro := GameSettings.show_intro and not DebugCapture.bot and not DebugCapture.args.has("capture") \
 		and not DebugCapture.args.has("force-restart") and not DebugCapture.args.has("cam-pos")
+	if mode == "shootout":
+		hud.set_title("Penalty Shoot-out", "%s  v  %s" % [home.team_name, away.team_name])
 	if want_intro or DebugCapture.args.has("intro"):
 		_intro = StadiumIntro.new()
 		add_child(_intro)
@@ -223,6 +240,12 @@ func _cutscenes_on() -> bool:
 
 
 func _on_intro_done() -> void:
+	if mode == "shootout":
+		camera.resume(false)
+		hud.visible = not DebugCapture.args.has("no-hud")
+		AudioBank.play("applause", -6.0)
+		_start_shootout()
+		return
 	if _cutscenes_on():
 		hud.visible = false
 		var stars := []
@@ -325,6 +348,8 @@ func _physics_process(dt: float) -> void:
 		return
 	if director.active or not _theatre.is_empty():
 		return
+	if shootout_dir != null and not shootout_dir.running and rules.shootout_active:
+		return   # shoot-out over: the scene waits on the result screen
 	_switch_cd = maxf(0.0, _switch_cd - dt)
 	ctx.tick(dt)
 	recorder.record(ctx.time, dt, ctx.players, ball)
@@ -336,7 +361,8 @@ func _physics_process(dt: float) -> void:
 		_replay_wait -= dt
 		if _replay_wait <= 0.0:
 			_start_goal_replay()
-	subs.update(dt)
+	if not rules.shootout_active:
+		subs.update(dt)
 	if _bot_continue > 0.0:
 		_bot_continue -= dt
 		if _bot_continue <= 0.0:
@@ -363,8 +389,14 @@ func _process(dt: float) -> void:
 			phase_text = "GOAL"
 	var base := MatchRules.HALF_GAME_SECONDS * rules.half
 	var board := int(rules.stoppage[rules.half - 1] / 60.0) if rules.game_time >= base - 60.0 and rules.game_time <= base else 0
-	hud.set_score(rules.score[0], rules.score[1], rules.clock_text(), phase_text, board)
-	stadium.set_scoreboard(rules.score[0], rules.score[1], rules.clock_text(), phase_text)
+	if rules.shootout_active and shootout_dir != null:
+		var so := shootout_dir.shootout
+		var lead := "" if mode == "shootout" else "(%d-%d) " % [rules.score[0], rules.score[1]]
+		hud.set_score(so.goals(0), so.goals(1), lead + "PENS", "PENALTIES", 0)
+		stadium.set_scoreboard(so.goals(0), so.goals(1), "PENS", "PENALTIES")
+	else:
+		hud.set_score(rules.score[0], rules.score[1], rules.clock_text(), phase_text, board)
+		stadium.set_scoreboard(rules.score[0], rules.score[1], rules.clock_text(), phase_text)
 	hud.set_player(human)
 	if human != null:
 		hud.set_charge(_human_ctl.charging_kind(), _human_ctl.charge, _human_ctl.is_charging())
@@ -381,7 +413,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.toast("CAMERA: " + GameSettings.CAMERA_NAMES[camera.mode].to_upper())
 	elif event.is_action_pressed("toggle_help"):
 		hud.toggle_help()
-	elif event.is_action_pressed("switch_player") and human != null and rules.is_live():
+	elif event.is_action_pressed("switch_player") and human != null and rules.is_live() and not rules.shootout_active:
 		_switch_to_best()
 
 
@@ -538,8 +570,9 @@ func _on_restart(kind: int, team: int, spot: Vector3) -> void:
 		voice.event("miss", _vctx(_last_shooter))
 		recorder.mark("chance", "Chance — " + _last_shooter.display_name, rules.minute(), _last_shot_time + 1.0, _last_shooter.team_id, ctx.players.find(_last_shooter))
 		_last_shooter = null
-	# The user takes his team's set pieces (except goal kicks).
-	if team == human_team and rules.taker != null and rules.taker.role == FootballPlayer.Role.OUTFIELD:
+	# The user takes his team's set pieces (except goal kicks); the shoot-out
+	# director assigns its own takers.
+	if team == human_team and not rules.shootout_active and rules.taker != null and rules.taker.role == FootballPlayer.Role.OUTFIELD:
 		_set_human(rules.taker)
 
 
@@ -627,6 +660,11 @@ func _on_half_time() -> void:
 func _on_full_time() -> void:
 	AudioBank.play("whistle_long", -2.0)
 	AudioBank.play("applause", -2.0)
+	if knockout and rules.score[0] == rules.score[1] and shootout_dir == null:
+		DebugCapture.log_event("FULL-TIME %d-%d (draw in a knock-out tie) %s" % [rules.score[0], rules.score[1], _stats_line()])
+		hud.announce("PENALTIES", "Level after 90 minutes", UITheme.ACCENT, 2.4)
+		get_tree().create_timer(2.6).timeout.connect(_start_shootout)
+		return
 	var winner := 0 if rules.score[0] > rules.score[1] else (1 if rules.score[1] > rules.score[0] else -1)
 	voice.event("full_time_win" if winner >= 0 else "full_time_draw", _vctx(null, maxi(winner, 0)))
 	recorder.flush(ctx.time)
@@ -660,6 +698,36 @@ func _on_full_time() -> void:
 				after.call())
 	else:
 		after.call()
+
+
+## Kicks from the penalty mark (standalone mode or a drawn knock-out tie).
+func _start_shootout() -> void:
+	shootout_dir = ShootoutDirector.new()
+	shootout_dir.name = "Shootout"
+	shootout_dir.session = self
+	add_child(shootout_dir)
+	shootout_dir.finished.connect(_on_shootout_finished)
+	var first := 0 if _rng.randf() < 0.5 else 1   # the coin toss
+	if DebugCapture.args.has("shootout-first"):
+		first = clampi(int(str(DebugCapture.args["shootout-first"])), 0, 1)
+	_snap_later("shootout_", [6.0, 12.0])
+	shootout_dir.start(first)
+
+
+func _on_shootout_finished(_winner: int, so: PenaltyShootout) -> void:
+	_pens = so.score()
+	_pens_text = shootout_dir.result_text()
+	var w := so.winner()
+	hud.announce("%s WIN" % teams[w].team_name.to_upper(), "%d–%d on penalties" % [so.goals(w), so.goals(1 - w)], teams[w].primary_color.lightened(0.3), 3.0)
+	stadium.crowd_event("goal", w)
+	AudioBank.play("cheer", -2.0)
+	for q: FootballPlayer in ctx.players:
+		var am := q.model as AvatarModel
+		if am != null:
+			am.emote("fb_celebrate" if q.team_id == w else "fb_react_concede", 6.0)
+	recorder.flush(ctx.time)
+	DebugCapture.log_event("FULL-TIME %d-%d, pens %d-%d" % [rules.score[0], rules.score[1], _pens[0], _pens[1]])
+	get_tree().create_timer(3.2).timeout.connect(func() -> void: _show_overlay("FULL-TIME" if mode != "shootout" else "SHOOT-OUT", true))
 
 
 func _continue_second_half() -> void:
@@ -782,17 +850,26 @@ func _show_overlay(title: String, final: bool) -> void:
 	scr.teams = teams
 	scr.rules = rules
 	scr.stats = stats
+	scr.pens_text = _pens_text
 	var router := get_node_or_null("/root/SceneRouter")
 	if fixture >= 0:
-		scr.caption_text = "%s · Round %d" % [router.tournament.name, int(router.tournament.fixtures[fixture]["round"])]
+		scr.caption_text = str(config.get("caption", "Competition match"))
+	elif mode == "shootout":
+		scr.caption_text = "Penalty shoot-out"
 	else:
 		scr.caption_text = "Exhibition match"
 	if not final:
 		scr.actions = [["SECOND HALF", _continue_second_half, true], ["MAIN MENU", func() -> void: SceneRouter.goto_menu()]]
 	elif fixture >= 0:
 		scr.actions = [["CONTINUE", _finish_fixture, true]]
+		# Flow test of a competition match: press CONTINUE after a moment.
+		if DebugCapture.bot and DebugCapture.args.has("flow-test"):
+			get_tree().create_timer(1.0).timeout.connect(func() -> void: DebugCapture.snap("postmatch_fixture"))
+			get_tree().create_timer(2.5).timeout.connect(_finish_fixture)
 	else:
-		scr.actions = [["PLAY AGAIN", func() -> void: SceneRouter.goto_match(config), true], ["MAIN MENU", func() -> void: SceneRouter.goto_menu()]]
+		scr.actions = [["REMATCH", func() -> void: SceneRouter.goto_match(config), true],
+			["SWAP HOME / AWAY", func() -> void: SceneRouter.goto_match(rematch_config(config)), false],
+			["MAIN MENU", func() -> void: SceneRouter.goto_menu()]]
 	var reel := recorder.clips.duplicate()
 	if not reel.is_empty():
 		scr.actions.insert(1, ["HIGHLIGHTS (%d)" % reel.size(), func() -> void: _play_reel(reel)])
@@ -884,12 +961,66 @@ func _start_theatre() -> void:
 	_play_reel(clips)
 
 
-## Tournament match over: record the result, play the round's other
-## fixtures, save (never in automated runs) and return to the table.
+## Quick rematch with the teams (and their kit choices) swapped.
+static func rematch_config(c: Dictionary) -> Dictionary:
+	var r := c.duplicate(true)
+	for pair in [["home", "away"], ["home_id", "away_id"], ["home_kit", "away_kit"], ["formation", "away_formation"], ["tactics", "away_tactics"]]:
+		var a: Variant = r.get(pair[0])
+		var b: Variant = r.get(pair[1])
+		if a != null or b != null:
+			if b == null:
+				r.erase(pair[0])
+			else:
+				r[pair[0]] = b
+			if a == null:
+				r.erase(pair[1])
+			else:
+				r[pair[1]] = a
+	if int(r.get("human_team", 0)) >= 0:
+		r["human_team"] = 1 - int(r.get("human_team", 0))
+	return r
+
+
+## Result summary handed to tournaments and careers.
+func result_summary() -> Dictionary:
+	var sc := []
+	for g: Dictionary in stats.goals:
+		if not bool(g.get("own_goal", false)):
+			sc.append({"team": int(g["team"]), "id": str(g.get("id", "")), "assist": str(g.get("assist_id", ""))})
+	var minutes := {}
+	var rated := {}
+	for t in 2:
+		for row: Dictionary in stats.ratings(t):
+			minutes[str(row.get("id", ""))] = stats.minutes(row)
+			rated[str(row.get("id", ""))] = float(row.get("rating", 6.0))
+	var stamina := {}
+	for p: FootballPlayer in ctx.players:
+		stamina[p.player_id] = p.stamina
+	var cards := {}
+	for key in stats.players:
+		var st: Dictionary = stats.players[key]
+		if int(st.get("yellow", 0)) > 0 or int(st.get("red", 0)) > 0:
+			cards[str(st["id"])] = [int(st.get("yellow", 0)), int(st.get("red", 0))]
+	return {"hg": rules.score[0], "ag": rules.score[1], "pens": _pens.duplicate(), "scorers": sc,
+		"minutes": minutes, "ratings": rated, "stamina": stamina, "cards": cards}
+
+
+## Competition match over: record the result (tournament or career), play
+## the round's other fixtures, autosave (never in automated runs) and return.
 func _finish_fixture() -> void:
+	var res := result_summary()
+	if SceneRouter.career != null and bool(config.get("career", false)):
+		SceneRouter.career.record_user_match(fixture, res)
+		DebugCapture.log_event("career: matchday result %d-%d recorded, next fixture %d, money %s" % [int(res["hg"]), int(res["ag"]), SceneRouter.career.next_fixture(), Career.money(SceneRouter.career.budget)])
+		if not DebugCapture.bot:
+			SceneRouter.career.save_slot(0)
+		SceneRouter.goto_menu("career")
+		return
 	var t: Tournament = SceneRouter.tournament
-	t.record(fixture, rules.score[0], rules.score[1], false)
+	t.record(fixture, int(res["hg"]), int(res["ag"]), false, res["pens"], res["scorers"])
 	t.sim_other_fixtures(FootballDB.shared(), int(t.fixtures[fixture]["round"]))
+	DebugCapture.log_event("tournament: fixture %d recorded %d-%d, round %d, played %d/%d" % [fixture, int(res["hg"]), int(res["ag"]),
+		int(t.fixtures[fixture]["round"]), t.fixtures.filter(func(f: Dictionary) -> bool: return bool(f.get("played", false))).size(), t.fixtures.size()])
 	if not DebugCapture.bot:
-		t.save()
+		t.save_slot(0)
 	SceneRouter.goto_menu("tournament")

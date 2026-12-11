@@ -6,9 +6,10 @@ extends Node3D
 ## opens working functionality; CAREER MODE is shown as plain text only.
 const ROOT := [
 	["kickoff", "KICK OFF", "KICK OFF", "Full football match against an AI side: 11 v 11 or 5-a-side with kick-offs, throw-ins, corners, goal kicks, free kicks, penalties, offside, fouls and cards. Pick teams and kits, the stadium, weather and time, difficulty and your line-up — or watch the computer play itself."],
-	["tournament", "TOURNAMENT", "TOURNAMENT", "Take a club or national team through a full league competition. Play your fixtures in the match engine or simulate them; the table, results and champion are saved between sessions."],
-	["career", "CAREER MODE", "CAREER MODE", "In development — not playable yet."],
-	["training", "TRAINING", "TRAINING", "Free practice with an AI team-mate, the 60-second Shooting Challenge and 1v1 Attack. Personal bests are saved."],
+	["shootout", "PENALTY SHOOT-OUT", "PENALTY SHOOT-OUT", "Straight to penalties: five kicks each, then sudden death. Take your team's kicks and dive as the goalkeeper for the opponent's — or watch the computer take them all."],
+	["tournament", "TOURNAMENT", "TOURNAMENT", "League, home-and-away league, groups + knock-out or a knock-out cup with byes and penalties. Play or simulate your fixtures; tables, bracket, golden boot, trophy ceremony and save slots."],
+	["career", "CAREER MODE", "CAREER MODE", "Manage a club over many seasons: league fixtures, transfer windows with negotiations, contracts and wages, injuries and fitness, player development, youth academy, stadium expansion, board objectives and achievements."],
+	["training", "TRAINING", "TRAINING", "Seven drills: free practice, shooting, 1v1, passing, dribbling slalom, free kicks and penalties (shooting and goalkeeping). Personal bests are saved."],
 	["team", "TEAM MANAGEMENT", "TEAM MANAGEMENT", "Edit squads, line-ups, formations, tactics, captains and set-piece takers; transfer players; import and export CSV — or inspect every footballer in the 3D Squad Viewer."],
 	["theatre", "REPLAY THEATRE", "REPLAY THEATRE", "Watch the highlights saved from your matches — goals, saves, woodwork and near misses — replayed in the original stadium from several camera angles, with slow motion."],
 	["settings", "SETTINGS", "SETTINGS", "Graphics, display and resolution, audio, camera, gameplay, control remapping, gamepad and accessibility."],
@@ -18,9 +19,14 @@ const TRAINING := [
 	["free", "TRAINING GROUND", "TRAINING GROUND", "Free practice with an AI team-mate against a reactive goalkeeper. Pass, dribble, shoot and switch players. Tracks goals, shots and pass accuracy."],
 	["shooting", "SHOOTING CHALLENGE", "SHOOTING CHALLENGE", "60 seconds. Random spots between 17 and 28 metres. Beat the keeper — top-corner goals count double."],
 	["1v1", "1V1 ATTACK", "1V1 ATTACK", "Ten attempts to beat a pressing AI defender and the goalkeeper. Tackles, jockeying and keeper rushes."],
+	["passing", "PASSING PRACTICE", "PASSING PRACTICE", "60 seconds with three moving team-mates: pass to the highlighted one, they play it back. Passes of 20 m or more score double."],
+	["dribbling", "DRIBBLING CHALLENGE", "DRIBBLING CHALLENGE", "A slalom through seven gates against the clock. Keep the ball close — a missed gate costs three seconds."],
+	["freekick", "FREE-KICK PRACTICE", "FREE-KICK PRACTICE", "Ten free kicks from 18 to 30 metres. Bend or drive the ball past a four-man wall and the goalkeeper."],
+	["penalty", "PENALTY PRACTICE", "PENALTY PRACTICE", "Take five penalties, then go in goal and try to save five: pick a side with the stick and dive with shoot or pass."],
 ]
 const TEAM := [
 	["squads", "SQUADS & DATABASE", "SQUADS & DATABASE", "18 fictional teams (two leagues and four national sides) and 322 players. Line-ups, formations, tactics, captains and takers; transfers; CSV import / export. All ratings are internal FOOTBALL 27 ratings."],
+	["custom", "CUSTOM CLUB", "CUSTOM CLUB", "Create an original club: name, colours, home and away kits, crest, squad strength, home stadium and league. Use it in Kick Off, Tournament and Career."],
 	["viewer", "SQUAD VIEWER (3D)", "SQUAD VIEWER", "Inspect every footballer up close: rotate the 3D model, look at faces, hair, kits (home / away / keeper), boots and body proportions, and preview animations."],
 ]
 
@@ -194,7 +200,7 @@ func _build_ui() -> void:
 	match want:
 		"match", "kickoff":
 			_activate("kickoff")
-		"tournament", "settings", "squads", "theatre":
+		"tournament", "settings", "squads", "theatre", "career", "shootout", "custom":
 			_activate(want)
 		"highlights":
 			_activate("theatre")
@@ -282,18 +288,6 @@ func _show_level(level: String, focus_index: int) -> void:
 
 func _entry(it: Array) -> Control:
 	var id: String = it[0]
-	if id == "career":
-		# Not implemented: plain text, not focusable, never a button.
-		var h := HBoxContainer.new()
-		h.custom_minimum_size = Vector2(620, 70)
-		h.add_theme_constant_override("separation", 16)
-		var l := UITheme.display(it[1], 50, Color(UITheme.TEXT_DIM, 0.55), 700)
-		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(l)
-		var tag := UITheme.caption("In development", 15, UITheme.TEXT_DIM)
-		tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(tag)
-		return h
 	var b := Button.new()
 	b.text = it[1]
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -334,8 +328,19 @@ func _show_card(it: Array) -> void:
 		"kickoff":
 			extra = "Last settings: %d-minute match · %s" % [GameSettings.MATCH_LENGTHS[GameSettings.match_length], GameSettings.DIFFICULTY_NAMES[GameSettings.difficulty]]
 		"tournament":
-			var t: Tournament = SceneRouter.tournament if SceneRouter.tournament != null else (Tournament.load_saved() if not DebugCapture.bot else null)
-			extra = ("In progress: %s · %s" % [t.name, "finished" if t.is_finished() else "round %d of %d" % [t.current_round(), t.rounds()]]) if t != null else "No tournament in progress."
+			var t: Tournament = SceneRouter.tournament
+			if t != null:
+				extra = "In progress: %s · %s" % [t.name, t.stage_text()]
+			else:
+				var r := SaveStore.read(SaveStore.slot_name("tournament", 0)) if not DebugCapture.bot else {}
+				extra = ("Autosave: " + str(r["label"])) if r.get("ok", false) else "No tournament in progress."
+		"career":
+			var c: Career = SceneRouter.career
+			if c != null:
+				extra = c.label()
+			else:
+				var r2 := SaveStore.read(SaveStore.slot_name("career", 0)) if not DebugCapture.bot else {}
+				extra = ("Autosave: " + str(r2["label"])) if r2.get("ok", false) else "No career in progress."
 		"theatre":
 			var n := HighlightsStore.list().size()
 			extra = "%d saved match%s." % [n, "" if n == 1 else "es"] if n > 0 else "No saved highlights yet."
@@ -343,6 +348,12 @@ func _show_card(it: Array) -> void:
 			extra = "Personal best: %d" % GameSettings.best_shooting
 		"1v1":
 			extra = "Personal best: %d / 10" % GameSettings.best_one_v_one
+		"passing", "freekick", "penalty":
+			var b := int(GameSettings.records[str(it[0])])
+			extra = ("Personal best: %d" % b) if b > 0 else "No personal best yet."
+		"dribbling":
+			var bd := int(GameSettings.records["dribbling"])
+			extra = ("Personal best: %.1f s" % (bd / 10.0)) if bd > 0 else "No personal best yet."
 	_card_extra.text = extra
 	_card_extra.visible = extra != ""
 	UITheme.reveal(_card, Vector2.ZERO, 0.15)
@@ -353,10 +364,21 @@ func _activate(id: String) -> void:
 	if _level == "root":
 		_last_root = _focus_idx
 	match id:
-		"kickoff":
+		"kickoff", "shootout":
 			var pm := PreMatchScreen.new()
+			pm.mode = "shootout" if id == "shootout" else "match"
 			pm.closed.connect(_close_overlay)
 			_open(pm)
+		"career":
+			var cs := CareerScreen.new()
+			cs.bot = DebugCapture.bot
+			cs.closed.connect(_close_overlay)
+			cs.play_match.connect(_play_career)
+			_open(cs)
+		"custom":
+			var cc := CustomClubScreen.new()
+			cc.closed.connect(_close_overlay)
+			_open(cc)
 		"tournament":
 			var ts := TournamentScreen.new()
 			ts.bot = DebugCapture.bot
@@ -365,7 +387,7 @@ func _activate(id: String) -> void:
 			_open(ts)
 		"training", "team":
 			_show_level(id, 0)
-		"free", "shooting", "1v1":
+		"free", "shooting", "1v1", "passing", "dribbling", "freekick", "penalty":
 			SceneRouter.goto_training(id)
 		"squads":
 			var host := Control.new()
@@ -403,6 +425,17 @@ func _index_of(items: Array, id: String) -> int:
 		if items[i][0] == id:
 			return i
 	return 0
+
+
+func _play_career() -> void:
+	var c: Career = SceneRouter.career
+	if c == null or c.next_fixture() < 0:
+		return
+	var pm := PreMatchScreen.new()
+	pm.source_db = c.db
+	pm.extra_cfg = c.match_config()
+	pm.closed.connect(func() -> void: _activate("career"))
+	_open(pm)
 
 
 func _play_fixture(index: int) -> void:

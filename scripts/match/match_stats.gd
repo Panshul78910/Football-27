@@ -22,7 +22,7 @@ var players := {}                     # player id -> stat dictionary
 var xg := PackedFloat32Array([0.0, 0.0])
 var shots: Array = []                 # {minute, team, id, xg, outcome}
 var moments: Array = []               # {minute, team, kind, text}
-var goals: Array = []                 # {minute, team, name, own_goal}
+var goals: Array = []                 # {minute, team, name, own_goal, id, assist_id}
 var _node_id := {}                    # FootballPlayer -> current player id
 var _shot := {}                       # open shot awaiting its outcome
 var _pass_from: FootballPlayer = null
@@ -70,7 +70,7 @@ func stat(p: FootballPlayer) -> Dictionary:
 
 
 func _live() -> bool:
-	return rules.phase == MatchRules.Phase.PLAYING
+	return rules.phase == MatchRules.Phase.PLAYING and not rules.shootout_active
 
 
 func _moment(team: int, kind: String, text: String) -> void:
@@ -211,7 +211,8 @@ func _on_contact(flags: int, _speed: float) -> void:
 func _on_goal(team: int, scorer: Node3D, own_goal: bool) -> void:
 	var p := scorer as FootballPlayer
 	var who := p.display_name if p != null else "?"
-	goals.append({"minute": rules.minute(), "team": team, "name": who, "own_goal": own_goal})
+	goals.append({"minute": rules.minute(), "team": team, "name": who, "own_goal": own_goal,
+		"id": p.player_id if p != null else "", "assist_id": ""})
 	if own_goal:
 		if p != null:
 			stat(p)["own_goals"] += 1
@@ -229,6 +230,7 @@ func _on_goal(team: int, scorer: Node3D, own_goal: bool) -> void:
 	var a: Array = _assist.get(_key(p), [])
 	if p != null and not a.is_empty() and ctx.time - float(a[1]) < 20.0 and players.has(str(a[0])):
 		players[str(a[0])]["assists"] += 1
+		goals[-1]["assist_id"] = str(players[str(a[0])]["id"])
 		assist_txt = " (assist %s)" % players[str(a[0])]["name"]
 	if not _shot.is_empty():
 		_shot["outcome"] = "goal"

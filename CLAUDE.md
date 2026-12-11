@@ -72,6 +72,10 @@ bot runs), `--test-goal=S` (forced goal), `--watch-highlights` (reel at full-tim
 (event screenshots via `DebugCapture.snap`), `--flow-test` (bot: steps the pre-match screens / theatre).
 End-to-end flow: `.\tools\run_godot.ps1 -Timeout 600 -- --fixed-fps 60 -- --menu-panel=kickoff --bot --flow-test --intro --cutscenes --half-seconds=20 --test-goal=4 --watch-highlights --capture-dir=tests/output/flow --quit-frames=10500`.
 Replays restore state through `ReplayRecorder.capture/apply`; anything new a model's `animate()` reads must be recorded there.
+Game modes: drills `--drill=passing|dribbling|freekick|penalty`; `--menu-panel=career|shootout|custom`;
+`--career-demo=MATCHDAYS [--career-club=ID --career-tab=N]`; `--tournament-demo=ROUNDS --tournament-format=league|groups|knockout`;
+`--play-next=N` (bot presses PLAY MATCH in Tournament / Career; flow tests press CONTINUE afterwards); `--shootout-first=0|1`.
+One test suite: `-s res://tests/run_tests.gd -- --suite=test_modes`. Saves: `SaveStore` (tests set `SaveStore.root`).
 
 ## Architecture (details in TECHNICAL_ARCHITECTURE.md)
 - `scripts/ball/` pure physics (`BallPhysics`, `BallState`, `BallWorld`) — **no scene or autoload

@@ -13,6 +13,8 @@ var stats: MatchStats
 var caption_text := ""
 ## [[label, callable, primary?], ...]
 var actions: Array = []
+## Shoot-out result line under the score ("Merrow win 4–3 on penalties").
+var pens_text := ""
 
 var _tab := 0
 var _tab_buttons: Array[Button] = []
@@ -138,6 +140,10 @@ func _header() -> Control:
 			sl.custom_minimum_size = Vector2(240, 0)
 			sc.add_child(sl)
 			row.add_child(sc)
+	if pens_text != "":
+		var pl := UITheme.display(pens_text.to_upper(), 30, UITheme.ACCENT, 700)
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(pl)
 	return v
 
 

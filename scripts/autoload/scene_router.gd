@@ -33,6 +33,8 @@ var menu_open := ""
 ## Tournament in progress (kept in memory too, so bot runs that never save
 ## still return to the right table).
 var tournament: Tournament = null
+## Career in progress (loaded from a save slot by the career screen).
+var career: Career = null
 ## Squad Viewer start (team index, squad index), set by the squad screen.
 var inspect_club := -1
 var inspect_player := -1
@@ -63,7 +65,8 @@ func goto_menu(open := "") -> void:
 
 func goto_training(drill: String) -> void:
 	drill_id = drill
-	var names := {"free": "Training Ground", "shooting": "Shooting Challenge", "1v1": "1v1 Attack"}
+	var names := {"free": "Training Ground", "shooting": "Shooting Challenge", "1v1": "1v1 Attack", "passing": "Passing Practice",
+		"dribbling": "Dribbling Challenge", "freekick": "Free-Kick Practice", "penalty": "Penalty Practice"}
 	loading = {"title": names.get(drill, "Training"), "caption": "Training"}
 	_go(TRAINING, true)
 
@@ -76,6 +79,9 @@ func goto_inspect(club := -1, player := -1) -> void:
 
 
 func goto_match(config: Dictionary) -> void:
+	# Per-match keys never carry over from the previous match.
+	for k in ["mode", "knockout", "career", "fitness", "home_id", "away_id", "caption", "tournament_fixture"]:
+		match_config.erase(k)
 	for k in config:
 		match_config[k] = config[k]
 	if loading.is_empty():

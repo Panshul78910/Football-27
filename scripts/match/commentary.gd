@@ -12,11 +12,19 @@ extends RefCounted
 const PRIORITY := {"goal": 3, "own_goal": 3, "red": 3, "penalty": 3, "full_time_win": 3, "full_time_draw": 3, "half_time": 3,
 	"kick_off": 2, "second_half": 2, "yellow": 2, "save": 2, "woodwork": 2, "miss": 1, "shot": 1, "foul": 1,
 	"offside": 1, "corner": 1, "substitution": 2, "tackle": 0, "long_pass": 0, "possession": 0, "late": 1, "added_time": 2,
-	"replay": 1, "equaliser": 3, "lead_change": 3}
+	"replay": 1, "equaliser": 3, "lead_change": 3, "shootout": 3, "shootout_goal": 3, "shootout_miss": 3, "shootout_win": 3}
 ## Seconds of silence a priority needs since the previous line.
 const GAP := [7.0, 3.5, 1.5, 0.0]
 
 const LINES := {
+	"shootout": ["So it comes down to penalties. {team} will go first.", "Nothing to separate them — a shoot-out decides it, {team} to start.",
+		"Kicks from the penalty mark, then. {team} step up first.", "It's penalties! {team} have the first kick."],
+	"shootout_goal": ["{player} scores. Cool as you like.", "And {player} sends the keeper the wrong way.", "{player} buries it.",
+		"Confidently struck by {player}.", "{player} makes no mistake from the spot.", "Low and hard from {player} — in."],
+	"shootout_miss": ["{player} misses! A huge moment.", "Kept out! {player} can't believe it.", "{player} doesn't find the target!",
+		"Oh, {player}! That's a big miss.", "Denied! The keeper stops {player}."],
+	"shootout_win": ["{team} win the shoot-out! What drama!", "And that's it — {team} are through on penalties!",
+		"{team} hold their nerve and win it on penalties!"],
 	"kick_off": ["And we're under way here.", "The referee blows, and {team} get us started.", "Here we go — {team} kick off.",
 		"Everything is set, and the ball is rolling.", "We are off and running.", "A big occasion, and it starts now."],
 	"second_half": ["The second half is under way.", "Back out for the second period — {team} restart.", "Forty-five minutes to settle it. Here we go again.",

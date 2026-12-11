@@ -129,6 +129,58 @@ func save_dir(dir: String) -> Error:
 	return OK
 
 
+## Whole database as one dictionary (career saves); inverse of from_data().
+func to_data() -> Dictionary:
+	var plist: Array = []
+	for id in _sorted_player_ids():
+		plist.append((players[id] as PlayerRecord).to_dict())
+	var tlist: Array = []
+	for id in team_order:
+		tlist.append(teams[id])
+	return {"meta": meta, "nations": _values(nations), "competitions": _values(competitions), "stadiums": _values(stadiums),
+		"teams": tlist, "players": plist, "kits": kits, "appearances": appearances}
+
+
+static func from_data(d: Dictionary) -> FootballDB:
+	var db := FootballDB.new()
+	db.meta = (d.get("meta", {}) as Dictionary).duplicate(true)
+	for n in _as_array(d.get("nations")):
+		db.nations[str(n["id"])] = n
+	for c in _as_array(d.get("competitions")):
+		db.competitions[str(c["id"])] = c
+	for s in _as_array(d.get("stadiums")):
+		db.stadiums[str(s["id"])] = s
+	for t in _as_array(d.get("teams")):
+		db.teams[str(t["id"])] = t
+		db.team_order.append(str(t["id"]))
+	for pd in _as_array(d.get("players")):
+		var r := PlayerRecord.from_dict(pd)
+		db.players[r.id] = r
+	db.kits = (d.get("kits", {}) as Dictionary).duplicate(true)
+	db.appearances = (d.get("appearances", {}) as Dictionary).duplicate(true)
+	for id in db.appearances:
+		var ap: Dictionary = db.appearances[id]
+		for key in ["look_seed", "beard"]:
+			if ap.has(key):
+				ap[key] = int(ap[key])
+	# JSON numbers come back as floats: restore integer fields of stadiums.
+	for sid in db.stadiums:
+		var st: Dictionary = db.stadiums[sid]
+		if st.has("capacity"):
+			st["capacity"] = int(st["capacity"])
+	return db
+
+
+## Next free generated player id (P00001 style).
+func next_player_number() -> int:
+	var m := 0
+	for id in players:
+		var sid := str(id)
+		if sid.begins_with("P") and sid.substr(1).is_valid_int():
+			m = maxi(m, int(sid.substr(1)))
+	return m + 1
+
+
 func _values(d: Dictionary) -> Array:
 	var ks := d.keys()
 	ks.sort()

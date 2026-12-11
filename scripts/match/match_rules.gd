@@ -9,6 +9,9 @@ extends RefCounted
 ##     second caution, denial of an obvious goal-scoring opportunity
 ##   * offside (judged when a team-mate plays the ball, penalised on involvement;
 ##     no offside from throw-ins, goal kicks or corners)
+##   * kicks from the penalty mark (shoot-out): `begin_shootout` freezes the
+##     clock; each `award_shootout_kick` is a penalty at one end and the kick
+##     ends as goal / no goal (saved, missed, ball dead) without rebounds
 ##   * restart positioning: every player gets a legal target; anyone still
 ##     illegal when the restart is ready is moved (9.15 m, own half, box...)
 ## Flow: award -> STOPPED (whistle, ball dead) -> SETUP (players move, ball and
@@ -38,6 +41,8 @@ signal advantage_played(team: int)
 ## Emitted when the restart is ready; `cut` = players were moved to their
 ## set-piece positions (presentation hides it with a quick fade).
 signal restart_ready(cut: bool)
+## Shoot-out kick decided.
+signal shootout_kick_taken(team: int, taker: Node3D, scored: bool)
 signal half_time
 signal full_time
 
@@ -63,6 +68,13 @@ var last_restart: Restart = Restart.NONE
 var stats: Array[Dictionary] = []
 ## Ignore the half-time / full-time whistle (unit tests of single situations).
 var clock_enabled := true
+## Penalty shoot-out in progress: clock frozen, kicks decided one at a time.
+var shootout_active := false
+## Goal used for the shoot-out (+1 / -1 end of the pitch).
+var shootout_end := 1
+## Taker chosen by the caller (shoot-out order); overrides the usual choice.
+var forced_taker: FootballPlayer = null
+var _shootout_kicked := false
 
 var _offside_team := -1
 var _offside_set := {}
@@ -164,6 +176,9 @@ func start_second_half() -> void:
 
 func update(dt: float) -> void:
 	phase_time += dt
+	if shootout_active:
+		_update_shootout()
+		return
 	# The clock runs through dead balls, but not while waiting for a kick-off.
 	var kick_off_wait := restart == Restart.KICK_OFF and phase in [Phase.SETUP, Phase.WAIT_RESTART]
 	if not kick_off_wait and phase in [Phase.STOPPED, Phase.SETUP, Phase.WAIT_RESTART, Phase.PLAYING, Phase.GOAL]:
@@ -189,6 +204,74 @@ func update(dt: float) -> void:
 			if phase_time >= GOAL_DELAY:
 				_setup_restart()
 	_check_clock()
+
+
+# ================================================================== shoot-out
+## Starts kicks from the penalty mark at the goal on side `end_side`.
+func begin_shootout(end_side: int) -> void:
+	shootout_active = true
+	shootout_end = 1 if end_side >= 0 else -1
+	clock_enabled = false
+	restart = Restart.NONE
+	_release_holds()
+	_enter(Phase.STOPPED)
+
+
+## Penalty by `team` (taken by `kicker`) at the shoot-out goal.
+func award_shootout_kick(team: int, kicker: FootballPlayer) -> void:
+	var sides := ctx.team_attack_sides
+	sides[team] = shootout_end
+	sides[1 - team] = -shootout_end
+	ctx.team_attack_sides = sides
+	forced_taker = kicker
+	_shootout_kicked = false
+	award(Restart.PENALTY, team, Vector3(shootout_end * (FieldDims.HALF_LENGTH - FieldDims.PENALTY_SPOT_DIST), 0, 0))
+	forced_taker = null
+
+
+func _update_shootout() -> void:
+	match phase:
+		Phase.STOPPED:
+			if restart == Restart.PENALTY and phase_time >= STOP_DELAY:
+				_setup_restart()
+		Phase.SETUP:
+			if phase_time >= SETUP_TIME:
+				_enforce_positions()
+				_enter(Phase.WAIT_RESTART)
+				restart_ready.emit(false)
+		Phase.WAIT_RESTART:
+			_check_restart_taken()
+		Phase.PLAYING:
+			_check_shootout_kick()
+
+
+## Goal if the ball crosses the line inside the goal from this kick (keeper
+## touches and the woodwork included); no goal once it is held, out of play,
+## dead, or heading away from goal after a save / rebound.
+func _check_shootout_kick() -> void:
+	var ball := ctx.ball
+	var bp := ball.state.position
+	var done := false
+	var scored := false
+	if FieldDims.is_goal(bp, BallPhysics.RADIUS, shootout_end):
+		done = true
+		scored = true
+	elif ball.held_by != null or FieldDims.is_out_of_play(bp, BallPhysics.RADIUS):
+		done = true
+	elif phase_time > 0.6 and ball.state.velocity.length() < 0.8:
+		done = true
+	elif phase_time > 0.4 and ball.state.velocity.x * shootout_end < -1.0:
+		done = true   # saved / off the woodwork and coming back out
+	elif phase_time > 5.0:
+		done = true
+	if not done:
+		return
+	var who := taker
+	if scored:
+		stats[restart_team]["shootout_goals"] = int(stats[restart_team].get("shootout_goals", 0)) + 1
+	restart = Restart.NONE
+	_enter(Phase.STOPPED)
+	shootout_kick_taken.emit(restart_team, who, scored)
 
 
 func _enter(ph: Phase) -> void:
@@ -248,6 +331,8 @@ func award(kind: Restart, team: int, spot: Vector3) -> void:
 
 
 func _choose_taker() -> FootballPlayer:
+	if forced_taker != null and not forced_taker.sent_off and forced_taker.team_id == restart_team:
+		return forced_taker
 	var team_players := _team(restart_team)
 	if team_players.is_empty():
 		return null
@@ -516,10 +601,27 @@ func _assign_targets() -> void:
 			var toward := restart_spot - FieldDims.goal_centre(gs)
 			toward.y = 0.0
 			base = FieldDims.goal_centre(gs) + toward.normalized() * clampf(toward.length() * 0.08, 0.8, 4.0) if toward.length() > 0.1 else FieldDims.goal_centre(gs) - Vector3(gs, 0, 0)
+		if shootout_active and p != taker and p != gk_def:
+			base = _shootout_wait_spot(p)
 		if p == taker:
 			base = restart_spot - _restart_facing() * 0.6
-		p.set_piece_target = legalize(p, base)
+		p.set_piece_target = legalize(p, base) if not shootout_active else base
 		p.has_set_piece_target = true
+
+
+## Shoot-out: teams wait in two rows in the centre circle; the kicking
+## team's goalkeeper waits by the edge of the penalty area.
+func _shootout_wait_spot(p: FootballPlayer) -> Vector3:
+	if p.role == FootballPlayer.Role.GOALKEEPER:
+		return Vector3(shootout_end * (FieldDims.HALF_LENGTH - FieldDims.PENALTY_AREA_DEPTH - 1.0), 0, FieldDims.PENALTY_AREA_WIDTH * 0.5 - 1.0)
+	var mates: Array = []
+	for q in _team(p.team_id):
+		if q.role != FootballPlayer.Role.GOALKEEPER:
+			mates.append(q)
+	var i := mates.find(p)
+	var n := maxi(mates.size(), 1)
+	var row_x := 1.2 if p.team_id == 0 else -1.2
+	return Vector3(row_x * shootout_end, 0, (i - (n - 1) * 0.5) * 1.15)
 
 
 func _formation_target(p: FootballPlayer) -> Vector3:
@@ -704,6 +806,10 @@ func _on_kicked(player: Node3D, kind: int, _power: float) -> void:
 	var p := player as FootballPlayer
 	if p == null:
 		return
+	if shootout_active:
+		if phase == Phase.WAIT_RESTART and p == taker:
+			_begin_play()
+		return
 	var exempt := false
 	if phase == Phase.WAIT_RESTART:
 		exempt = restart in [Restart.THROW_IN, Restart.GOAL_KICK, Restart.CORNER]
@@ -731,6 +837,8 @@ func _on_kicked(player: Node3D, kind: int, _power: float) -> void:
 
 
 func _on_possession_changed(new_holder: Node3D, _old: Node3D) -> void:
+	if shootout_active:
+		return
 	var p := new_holder as FootballPlayer
 	if p == null or phase != Phase.PLAYING:
 		return
@@ -751,6 +859,8 @@ func _on_possession_changed(new_holder: Node3D, _old: Node3D) -> void:
 
 
 func _on_deflection(player: Node3D) -> void:
+	if shootout_active:
+		return
 	var p := player as FootballPlayer
 	if p == null or phase != Phase.PLAYING:
 		return
@@ -761,6 +871,8 @@ func _on_deflection(player: Node3D) -> void:
 
 
 func _on_tackle(tackler: Node3D, _victim: Node3D, success: bool) -> void:
+	if shootout_active:
+		return
 	var t := tackler as FootballPlayer
 	if t == null or not success or phase != Phase.PLAYING:
 		return
@@ -770,6 +882,8 @@ func _on_tackle(tackler: Node3D, _victim: Node3D, success: bool) -> void:
 
 
 func _on_keeper_save(keeper: Node3D, _caught: bool) -> void:
+	if shootout_active:
+		return
 	var k := keeper as FootballPlayer
 	if k == null or phase != Phase.PLAYING:
 		return
@@ -779,6 +893,8 @@ func _on_keeper_save(keeper: Node3D, _caught: bool) -> void:
 
 
 func _on_foul(offender: Node3D, victim: Node3D, severity: int) -> void:
+	if shootout_active:
+		return
 	var o := offender as FootballPlayer
 	var v := victim as FootballPlayer
 	if o == null or v == null or phase != Phase.PLAYING or o.team_id == v.team_id:

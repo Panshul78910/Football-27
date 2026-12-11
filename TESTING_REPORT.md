@@ -19,7 +19,12 @@ Arc 140V, window 1600×900 (UI authored at 1920×1080).
 .\tools\run_godot.ps1 -Timeout 200 -- -- --scene=match --stadium=international --time=night --weather=rain --bot --perf --quit-frames=1500
 ```
 
-## 2. Unit tests — 86 / 86 passing
+## 2. Unit tests — 100 / 100 passing
+(`test_modes` adds 14 (2026-12-11): shoot-out order / early finish / sudden death / simulation; engine
+shoot-out kicks; a user keeper's right guess saves and wrong guess concedes; save store round trip,
+backup and corruption recovery; tournament v1 → v2 migration; groups → knock-out; byes, penalties and
+golden boot; head-to-head tie-break; career contracts and negotiation; season, injuries, development and
+save/load; stadium upgrade and injury cover; custom club create / edit / delete.)
 (`test_broadcast` adds 7 (2026-12-11): every camera mode at 3 heights stays above the grass, looks
 near the action with a sane lens; height / distance settings move the camera; tele uses a long lens;
 the dynamic camera widens with ball speed; camera gantries in all 6 stadiums are in open air and see
@@ -112,6 +117,27 @@ All windowed runs off-screen and silent (`run_godot.ps1` background mode; window
   `Start-Process` only reports `ExitCode` if the process handle was read). Fixed and verified with a
   script that exits 3. Earlier "exit 0" results rested on the printed pass / fail counts and the
   SCRIPT ERROR scan, which were correct.
+
+## 2e. Game modes runs (2026-12-11, all silent and off-screen)
+- `run_tests.ps1`: **100 passed, 0 failed**. `compile_all`: 0 failures.
+- `smoke_all.ps1` (now 7 drills): exit code 0, 0 script errors. Bot results: shooting 0–5 goals from
+  15–19 shots over several runs (same range as before), 1v1 0/10, passing 6–10 points,
+  dribbling 20–29 s with 2–6 missed gates, free kicks 0–2 / 10, penalties 5–7 / 10. These measure the bot,
+  not how hard the drills are for a person.
+- End-to-end flows (`--flow-test --bot`):
+  - Penalty shoot-out mode: pre-match pages 1–4 → shoot-out → "WIN 4-1 ON PENALTIES" report.
+  - Tournament (groups): PLAY MATCH → pre-match → match → full-time → CONTINUE → hub, twice in a row;
+    results recorded and the round's other fixtures simulated.
+  - Tournament (knock-out cup): a 0-0 semi-final went to penalties (2-0), the report shows
+    "PUERTOLUZ CF WIN 2-0 ON PENALTIES", CONTINUE recorded it in the bracket.
+  - Career: PLAY MATCH → match (1-0) → result recorded, next fixture set, back to the career hub.
+- Captures inspected: career setup / overview / squad / transfers, tournament groups hub and bracket,
+  custom club form, shoot-out board, the four new drills, competition post-match reports.
+- Bugs found and fixed during the runs: shoot-out preview script error (missing length row),
+  retirements leaving a national XI with 10 players, career text overflowing, the black away-kit preview,
+  "a ankle sprain", shoot-out board covering captions, the dribble bot watching the ball instead of its path,
+  the user keeper's dive missing balls between body and hands, and CONTINUE not reached after a knock-out
+  shoot-out in flow tests.
 
 ## 3. Gameplay soak tests (headless, `--fixed-fps 120`, AttackerBot as the user)
 Event counts from representative runs (bot is deliberately simple — no skill moves):
@@ -303,6 +329,11 @@ German 41.6k / 35.5k, traditional 10.6k / 8.3k, international 72.2k / 78.5k, tra
   in motion; Low / Medium quality stadium paths (painted crowd, no seats) not captured; the intro was
   checked from 4 still frames, not video; rain particles seen only in stills; cloudy weather not captured.
 
+- Game modes: no person has played a shoot-out as keeper or taker (the keeper is unit-tested with
+  scripted input), clicked through career negotiations or created a custom club in the UI (models are
+  unit-tested; screens were rendered). The new drills were played only by the bot. A full career season
+  was simulated in unit tests, not played match by match through the engine.
+
 ## 7. Known issues
 | # | Issue | Severity | Plan |
 |---|---|---|---|
@@ -315,7 +346,9 @@ German 41.6k / 35.5k, traditional 10.6k / 8.3k, international 72.2k / 78.5k, tra
 | 5 | AI pass completion 59–70 % at equal difficulty (real ≈ 80 %); crosses / lofted passes rarely succeed; scoring rates vary widely between short samples | Medium | longer seeded runs, tune receiving / first touch, playtesting |
 | 7 | Laws not implemented: handball, back-pass, keeper 6-second, double touch, throw-in directly into goal, injuries (substitutions added in Phase 5) | Medium | later phase |
 | 11 | Engine "Node not inside tree" / "get_node() with absolute paths" errors printed by `test_stadium` (floodlight heads built with `look_at` outside the scene tree); tests pass | Low (tests only) | use `look_at_from_position` / build transforms by hand |
-| 12 | ~~Competitions are data only~~ Tournament mode plays any competition as a league; knock-out cups and shoot-outs not implemented | Medium | modes phase |
+| 12 | ~~Knock-out cups and shoot-outs missing~~ done; knock-out draws go straight to penalties (no extra time) | Low | add extra time |
+| 18 | Post-match report after a standalone shoot-out shows the empty 0–0 match stats; no shoot-out stats tab | Low | add a shoot-out tab |
+| 19 | Career simplifications: no AI-to-AI transfers (AI clubs only top up squads), no cups inside a career, simulated results from a strength model | Medium | later phase |
 | 14 | A substitute's stamina can drain from 1.0 to 0 in ~18 match minutes (soak 2026-12-11: Tobin Brackden on 55', off 73' at 0.00), much faster than starters; the AI then substitutes the substitute (allowed only at stamina ≤ 0.3) | Medium | investigate stamina drain after `Substitutions.apply` |
 | 15 | Short matches (e.g. 45 s halves) give thin report numbers (a handful of passes, few shots) — the stats match the rules counters; 10-minute matches give normal figures | Low | by design |
 | 13 | One shipped keeper (FC Meridian) is rated 86 in a 79-rated XI: a generator outlier, valid but generous | Low | tune generator spread if it matters in play |

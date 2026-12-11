@@ -52,6 +52,10 @@ var difficulty := 2
 var show_help := true
 var best_shooting := 0
 var best_one_v_one := 0
+## Newer drills: key -> best value (0 = none yet). LOWER_IS_BETTER keys are times
+## in tenths of a second.
+var records := {"passing": 0, "dribbling": 0, "freekick": 0, "penalty": 0}
+const LOWER_IS_BETTER := ["dribbling"]
 var match_length := 2          # index into MATCH_LENGTHS
 var auto_switch := true
 var stadium := 0               # index into StadiumStyle.IDS
@@ -128,6 +132,8 @@ func load_settings() -> void:
 	crowd_volume = cfg.get_value("audio", "crowd", crowd_volume)
 	best_shooting = cfg.get_value("records", "shooting", best_shooting)
 	best_one_v_one = cfg.get_value("records", "one_v_one", best_one_v_one)
+	for k in records:
+		records[k] = int(cfg.get_value("records", k, 0))
 	match_length = cfg.get_value("gameplay", "match_length", match_length)
 	auto_switch = cfg.get_value("gameplay", "auto_switch", auto_switch)
 	stadium = cfg.get_value("match", "stadium", stadium)
@@ -174,6 +180,8 @@ func save_settings() -> void:
 	cfg.set_value("audio", "crowd", crowd_volume)
 	cfg.set_value("records", "shooting", best_shooting)
 	cfg.set_value("records", "one_v_one", best_one_v_one)
+	for k in records:
+		cfg.set_value("records", k, records[k])
 	cfg.set_value("gameplay", "match_length", match_length)
 	cfg.set_value("gameplay", "auto_switch", auto_switch)
 	cfg.set_value("match", "stadium", stadium)
@@ -253,6 +261,11 @@ func set_record(key: String, value: int) -> bool:
 	elif key == "one_v_one" and value > best_one_v_one:
 		best_one_v_one = value
 		improved = true
+	elif records.has(key):
+		var old := int(records[key])
+		if old == 0 or (value < old if key in LOWER_IS_BETTER else value > old):
+			records[key] = value
+			improved = true
 	if improved:
 		save_settings()
 	return improved

@@ -12,6 +12,10 @@ const IMPORT_DIR := "user://import"
 const EXPORT_DIR := "user://export"
 
 var db: FootballDB
+## Career mode: edit this database in place (the career's own copy), one
+## team only; transfers happen in the career's market, files are hidden.
+var external_db: FootballDB = null
+var locked_team := ""
 var dirty := false
 var team_id := ""
 var _teams: Array = []
@@ -40,7 +44,7 @@ func _ready() -> void:
 	theme = UITheme.get_theme()
 	add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 16, 1, Color(1, 1, 1, 0.08)))
 	custom_minimum_size = Vector2(1800, 0)
-	db = FootballDB.shared().duplicate_db()
+	db = external_db if external_db != null else FootballDB.shared().duplicate_db()
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	add_child(v)
@@ -131,9 +135,13 @@ func _ready() -> void:
 	_number.max_value = 99
 	h3.add_child(_number)
 	_button(h3, "APPLY", _apply_player, 140)
-	right.add_child(UITheme.label("TRANSFER", 20, UITheme.TEXT_DIM, 700))
+	var tl := UITheme.label("TRANSFER", 20, UITheme.TEXT_DIM, 700)
+	right.add_child(tl)
 	_transfer_opt = _opt(right, 440)
-	_button(right, "TRANSFER SELECTED PLAYER", _transfer, 440)
+	var tb := _button(right, "TRANSFER SELECTED PLAYER", _transfer, 440)
+	if locked_team != "":
+		for c: Control in [tl, _transfer_opt, tb]:
+			c.visible = false
 	_comp = UITheme.label("", 15, UITheme.TEXT_DIM)
 	_comp.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_comp.custom_minimum_size = Vector2(440, 0)
@@ -142,11 +150,12 @@ func _ready() -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 10)
 	v.add_child(foot)
-	_button(foot, "SAVE CHANGES", _save, 230)
-	_button(foot, "REVERT TO SHIPPED DATA", _revert, 320)
-	_button(foot, "EXPORT CSV", _export, 200)
-	_button(foot, "IMPORT CSV", _import, 200)
-	_button(foot, "BACK", func() -> void: closed.emit(), 160)
+	if locked_team == "":
+		_button(foot, "SAVE CHANGES", _save, 230)
+		_button(foot, "REVERT TO SHIPPED DATA", _revert, 320)
+		_button(foot, "EXPORT CSV", _export, 200)
+		_button(foot, "IMPORT CSV", _import, 200)
+	_button(foot, "DONE" if locked_team != "" else "BACK", func() -> void: closed.emit(), 160)
 	_status = UITheme.label("", 17, UITheme.ACCENT2)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -154,6 +163,8 @@ func _ready() -> void:
 	_fill_teams()
 	_select_team(_teams[0])
 	_status.text = "Ratings are internal FOOTBALL 27 ratings (not official). All shipped teams and players are fictional."
+	if locked_team != "":
+		_status.text = "Career squad: line-up, formation, tactics and roles apply to your next match. Buy and sell in TRANSFERS."
 
 
 func focus_first() -> void:
@@ -183,13 +194,14 @@ func _button(parent: Control, text: String, cb: Callable, w: float) -> Button:
 func _fill_teams() -> void:
 	_teams.clear()
 	_team_opt.clear()
-	for tid in db.team_order:
+	for tid in ([locked_team] if locked_team != "" else db.team_order):
 		var t: Dictionary = db.teams[tid]
 		var grp := str(db.competitions.get(str(t.get("league", "")), {}).get("name", "National teams" if t.get("kind") == "national" else "Other"))
 		_team_opt.add_item("%s — %s" % [t["name"], grp])
 		_teams.append(tid)
-	_team_opt.add_item("Free agents (%d)" % db.free_agents().size())
-	_teams.append(FREE)
+	if locked_team == "":
+		_team_opt.add_item("Free agents (%d)" % db.free_agents().size())
+		_teams.append(FREE)
 	_transfer_opt.clear()
 	_transfer_ids.clear()
 	for tid in db.clubs():
@@ -420,6 +432,9 @@ func _transfer() -> void:
 func _view_3d() -> void:
 	if team_id == FREE or _selected == "":
 		return
+	if locked_team != "":
+		_status.text = "The 3D viewer shows the shared database; open it from TEAM MANAGEMENT."
+		return
 	if dirty:
 		_status.text = "Save your changes first — the 3D viewer shows the saved squads."
 		return
@@ -428,7 +443,7 @@ func _view_3d() -> void:
 
 # ------------------------------------------------------------------ files
 func _changed(msg: String) -> void:
-	dirty = true
+	dirty = locked_team == ""
 	_status.text = msg + "  (unsaved)"
 	_refresh()
 

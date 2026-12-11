@@ -18,6 +18,15 @@ var away_kit := 0
 var side := 0                  # 0 play home, 1 play away, 2 watch
 var tournament: Tournament = null
 var fixture := -1
+## "match" or "shootout" (penalty shoot-out mode: no format / length).
+var mode := "match"
+## Fixed teams (tournament / career fixtures): [home id, away id].
+var fixed: Array = []
+## Career: its own database, extra match config (fitness, fixture, side).
+var source_db: FootballDB = null
+var extra_cfg := {}
+var caption := ""
+var knockout := false
 var _step := 0
 var _pages: Array[Control] = []
 var _step_buttons: Array[Button] = []
@@ -47,12 +56,21 @@ func _ready() -> void:
 	theme = UITheme.get_theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	db = FootballDB.shared().duplicate_db()
+	db = (source_db if source_db != null else FootballDB.shared()).duplicate_db()
 	if tournament != null and fixture >= 0:
 		var f: Dictionary = tournament.fixtures[fixture]
-		home_i = ClubLibrary.index_of(str(f["home"]))
-		away_i = ClubLibrary.index_of(str(f["away"]))
+		fixed = [str(f["home"]), str(f["away"])]
 		side = 0 if str(f["home"]) == tournament.user_team else 1
+		knockout = tournament.is_knockout_fixture(fixture)
+		var lab := tournament.round_label(int(f["round"]))
+		caption = "%s · %s" % [tournament.name, lab]
+	elif extra_cfg.has("home_id"):
+		fixed = [str(extra_cfg["home_id"]), str(extra_cfg["away_id"])]
+		side = int(extra_cfg.get("human_team", 0))
+		caption = str(extra_cfg.get("caption", ""))
+	if not fixed.is_empty():
+		home_i = ClubLibrary.index_of(fixed[0])
+		away_i = ClubLibrary.index_of(fixed[1])
 	var bg := ColorRect.new()
 	bg.color = Color(UITheme.BG, 0.93)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -69,8 +87,8 @@ func _ready() -> void:
 	m.add_child(v)
 	var head := HBoxContainer.new()
 	v.add_child(head)
-	var crumb := "Tournament · %s · Round %d" % [tournament.name, int(tournament.fixtures[fixture]["round"])] if tournament != null else "Exhibition match"
-	_title_box = UITheme.screen_title("Kick Off", crumb)
+	var crumb := caption if caption != "" else ("Penalty shoot-out" if mode == "shootout" else "Exhibition match")
+	_title_box = UITheme.screen_title("Penalty Shoot-out" if mode == "shootout" else "Kick Off", crumb)
 	_title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_title_box)
 	var steps := HBoxContainer.new()
@@ -125,8 +143,8 @@ func focus_first() -> void:
 
 func _focus_page() -> void:
 	match _step:
-		0: (_cards[0]["sel"] as Control).grab_focus() if tournament == null else (_cards[0]["kit_sel"] as Control).grab_focus()
-		1: (_cond["format"] as Control).grab_focus()
+		0: (_cards[0]["sel"] as Control).grab_focus() if fixed.is_empty() else (_cards[0]["kit_sel"] as Control).grab_focus()
+		1: (_cond["format" if _cond.has("format") else "difficulty"] as Control).grab_focus()
 		2: _form_sel.grab_focus()
 		3: _next.grab_focus()
 
@@ -168,7 +186,13 @@ func _go(i: int) -> void:
 
 
 func _team_id(s: int) -> String:
+	if not fixed.is_empty():
+		return str(fixed[s])
 	return ClubLibrary.team_id(home_i if s == 0 else away_i)
+
+
+func _make_td(s: int) -> TeamData:
+	return db.team_data(_team_id(s))
 
 
 # ================================================================== TEAMS
@@ -204,6 +228,9 @@ func _build_teams(page: VBoxContainer) -> void:
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(tv)
 		var sel := UISelector.make(names, home_i if s == 0 else away_i, 460, subs)
+		if not fixed.is_empty():
+			var fid := str(fixed[s])
+			sel = UISelector.make([str(db.team(fid).get("name", fid))], 0, 460, ["Rated %d" % db.team_rating(fid)])
 		var sd := s
 		sel.changed.connect(func(i: int) -> void:
 			if sd == 0:
@@ -211,7 +238,7 @@ func _build_teams(page: VBoxContainer) -> void:
 			else:
 				away_i = i
 			_refresh_teams())
-		if tournament != null:
+		if not fixed.is_empty():
 			sel.process_mode = Control.PROCESS_MODE_DISABLED
 			sel.focus_mode = Control.FOCUS_NONE
 		tv.add_child(sel)
@@ -250,13 +277,13 @@ func _build_teams(page: VBoxContainer) -> void:
 			mid.add_child(UITheme.caption("You control", 16))
 			_side_sel = UISelector.make(["Home team", "Away team", "Watch (CPU v CPU)"], side, 300)
 			_side_sel.changed.connect(func(i: int) -> void: side = i)
-			if tournament != null:
+			if not fixed.is_empty():
 				_side_sel.process_mode = Control.PROCESS_MODE_DISABLED
 				_side_sel.focus_mode = Control.FOCUS_NONE
 			mid.add_child(_side_sel)
 			row.add_child(mid)
-	if tournament != null:
-		var note := UITheme.label("Tournament fixture: teams are fixed by the draw. Line-up changes apply to this match only.", 17, UITheme.TEXT_DIM)
+	if not fixed.is_empty():
+		var note := UITheme.label("Competition fixture: the teams are fixed. Line-up changes here apply to this match only." + ("  Knock-out tie: a draw goes to penalties." if knockout else ""), 17, UITheme.TEXT_DIM)
 		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		page.add_child(note)
 
@@ -282,13 +309,13 @@ static func line_bar(tag: String, value: int, c: Color = UITheme.ACCENT, w := 30
 
 
 func _kit_dict(s: int) -> Dictionary:
-	var td := ClubLibrary.make(home_i if s == 0 else away_i, db)
+	var td := _make_td(s)
 	var k := td.kit("away" if (home_kit if s == 0 else away_kit) == 1 else "home")
 	return k
 
 
 func _refresh_teams() -> void:
-	if away_i == home_i:
+	if away_i == home_i and fixed.is_empty():
 		away_i = (home_i + 1) % ClubLibrary.count()
 		(_cards[1]["sel"] as UISelector).select(away_i)
 	for s in 2:
@@ -303,8 +330,8 @@ func _refresh_teams() -> void:
 			lines.add_child(line_bar(pair[0], int(tl[pair[1]])))
 		(c["swatch"] as KitSwatch).set_kit(_kit_dict(s))
 	# Clash preview: same rule the match uses.
-	var h := ClubLibrary.make(home_i, db)
-	var a := ClubLibrary.make(away_i, db)
+	var h := _make_td(0)
+	var a := _make_td(1)
 	ClubLibrary.wear(h, "away" if home_kit == 1 else "home")
 	ClubLibrary.wear(a, "away" if away_kit == 1 else "home")
 	var before := a.primary_color
@@ -326,8 +353,9 @@ func _build_conditions(page: VBoxContainer) -> void:
 	var lengths := []
 	for mm in GameSettings.MATCH_LENGTHS:
 		lengths.append("%d minutes" % mm)
-	_cond_row(grid, "format", "Format", ["11 v 11", "5-a-side"], 0, ["Full teams, substitutions, all laws", "Five per side, no bench"])
-	_cond_row(grid, "length", "Match length", lengths, GameSettings.match_length, [])
+	if mode != "shootout":
+		_cond_row(grid, "format", "Format", ["11 v 11", "5-a-side"], 0, ["Full teams, substitutions, all laws", "Five per side, no bench"])
+		_cond_row(grid, "length", "Match length", lengths, GameSettings.match_length, [])
 	_cond_row(grid, "difficulty", "Difficulty", GameSettings.DIFFICULTY_NAMES, GameSettings.difficulty,
 		["Forgiving shape and slow reads", "Some mistakes", "Organised and alert", "Sharp decisions, quick pressing", "Elite reading of the game"])
 	var stadiums := ["Home team's ground"] + Array(StadiumStyle.display_names())
@@ -335,8 +363,7 @@ func _build_conditions(page: VBoxContainer) -> void:
 	_cond_row(grid, "time", "Time of day", Atmosphere.TIME_NAMES, clampi(GameSettings.time_of_day, 0, 2), ["Afternoon sun", "Low golden sun", "Floodlights"])
 	_cond_row(grid, "weather", "Weather", Atmosphere.WEATHER_NAMES, clampi(GameSettings.weather, 0, 3), ["Dry, clear sky", "Overcast", "Rain and a wet pitch (visual)", "Mist over the stadium"])
 	_cond_row(grid, "intro", "Stadium intro", ["On", "Off"], 0 if GameSettings.show_intro else 1, ["Fly-over before kick-off", "Straight to kick-off"])
-	(_cond["format"] as UISelector).changed.connect(func(_i: int) -> void: pass)
-	if tournament != null:
+	if _cond.has("format") and not fixed.is_empty():
 		(_cond["format"] as UISelector).process_mode = Control.PROCESS_MODE_DISABLED
 		(_cond["format"] as UISelector).focus_mode = Control.FOCUS_NONE
 	var note := UITheme.label("Difficulty changes how well the computer reads the game — never player speed or accuracy.", 17, UITheme.TEXT_DIM)
@@ -542,7 +569,7 @@ func _refresh_preview() -> void:
 		c.queue_free()
 	var tds := []
 	for s in 2:
-		var td := ClubLibrary.make(home_i if s == 0 else away_i, db)
+		var td := _make_td(s)
 		ClubLibrary.wear(td, "away" if (home_kit if s == 0 else away_kit) == 1 else "home")
 		tds.append(td)
 	ClubLibrary.resolve_clash(tds[0], tds[1])
@@ -621,7 +648,7 @@ func _preview_centre(tds: Array) -> Control:
 	var stadium_name := "%s (home ground)" % str(db.stadiums.get(str(db.team(_team_id(0)).get("stadium", "")), {}).get("name", "Home ground")) if st.index == 0 else str(st.options[st.index])
 	var cond := UITheme.label("%s  ·  %s  ·  %s  ·  %s  ·  %s" % [stadium_name, (_cond["time"] as UISelector).options[(_cond["time"] as UISelector).index],
 		(_cond["weather"] as UISelector).options[(_cond["weather"] as UISelector).index], (_cond["difficulty"] as UISelector).options[(_cond["difficulty"] as UISelector).index],
-		(_cond["length"] as UISelector).options[(_cond["length"] as UISelector).index]], 18, UITheme.TEXT, 600)
+		(_cond["length"] as UISelector).options[(_cond["length"] as UISelector).index] if _cond.has("length") else "Penalties only"], 18, UITheme.TEXT, 600)
 	cond.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cond.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(cond)
@@ -631,7 +658,8 @@ func _preview_centre(tds: Array) -> Control:
 # ================================================================== start
 func _kick_off() -> void:
 	var stv: int = (_cond["stadium"] as UISelector).index
-	GameSettings.match_length = (_cond["length"] as UISelector).index
+	if _cond.has("length"):
+		GameSettings.match_length = (_cond["length"] as UISelector).index
 	GameSettings.difficulty = (_cond["difficulty"] as UISelector).index
 	GameSettings.time_of_day = (_cond["time"] as UISelector).index
 	GameSettings.weather = (_cond["weather"] as UISelector).index
@@ -643,7 +671,7 @@ func _kick_off() -> void:
 	var cfg := {
 		"home": home_i,
 		"away": away_i,
-		"format": "5v5" if (_cond["format"] as UISelector).index == 1 else "11v11",
+		"format": "5v5" if _cond.has("format") and (_cond["format"] as UISelector).index == 1 else "11v11",
 		"formation": "club",
 		"away_formation": "club",
 		"tactics": "club",
@@ -656,9 +684,24 @@ func _kick_off() -> void:
 		"time": Atmosphere.TIMES[GameSettings.time_of_day],
 		"weather": Atmosphere.WEATHERS[GameSettings.weather],
 		"tournament_fixture": fixture if tournament != null else -1,
+		"mode": mode,
+		"knockout": knockout,
+		"caption": caption,
+		"career": false,
 	}
+	if not fixed.is_empty():
+		cfg["home_id"] = fixed[0]
+		cfg["away_id"] = fixed[1]
+	else:
+		SceneRouter.match_config.erase("home_id")
+		SceneRouter.match_config.erase("away_id")
+	SceneRouter.match_config.erase("fitness")
+	for k in extra_cfg:
+		cfg[k] = extra_cfg[k]
+	if bool(cfg.get("career", false)):
+		cfg["human_team"] = [0, 1, -1][side] if side < 2 else int(extra_cfg.get("human_team", 0))
 	SceneRouter.match_db = db
 	SceneRouter.loading = {"title": "%s  v  %s" % [db.team(_team_id(0))["name"], db.team(_team_id(1))["name"]],
 		"crests": [db.kits.get(_team_id(0), {}).get("crest", {}), db.kits.get(_team_id(1), {}).get("crest", {})],
-		"caption": tournament.name if tournament != null else "Exhibition match"}
+		"caption": caption if caption != "" else ("Penalty shoot-out" if mode == "shootout" else "Exhibition match")}
 	SceneRouter.goto_match(cfg)

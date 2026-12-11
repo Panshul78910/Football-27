@@ -70,9 +70,11 @@ Done in 4e: replays (state recording rather than re-simulation), crowd audio rea
 commentary. Remaining: weather affecting the ball (friction / bounce), photo mode, recorded voice
 commentary if a licensed source is found.
 
-## Phase 7 — Modes & persistence
-Knock-out cups with shoot-outs, kit creator, career-lite, save slots (league tournaments and
-accessibility options are done).
+## Phase 7 — Modes & persistence ✅ (2026-12-11)
+Kick Off with rematch, seven training drills, penalty shoot-outs (standalone and in knock-outs),
+tournaments in four formats with trophy ceremony, multi-season career, custom club creator, and a
+versioned, checksummed save system with backups. Remaining: extra time, cups inside a career, an
+AI-to-AI transfer market, a shoot-out stats tab.
 
 ## Phase 8 — Release engineering
 Export presets (Windows x86_64), installer/zip, crash logging, performance profiling,
