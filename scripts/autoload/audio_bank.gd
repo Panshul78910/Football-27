@@ -49,7 +49,13 @@ func play(sound: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	var p := _pool[_pool_i]
 	_pool_i = (_pool_i + 1) % POOL_SIZE
 	p.stream = streams[sound]
-	p.volume_db = volume_db
+	var gs := get_node_or_null("/root/GameSettings")
+	var lin := 1.0
+	if gs != null:
+		lin = float(gs.menu_volume) if sound.begins_with("ui_") else float(gs.effects_volume)
+	if lin <= 0.001:
+		return
+	p.volume_db = volume_db + linear_to_db(lin)
 	p.pitch_scale = pitch
 	p.play()
 

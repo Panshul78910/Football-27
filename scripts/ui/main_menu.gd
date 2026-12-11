@@ -2,29 +2,43 @@ extends Node3D
 ## Front end: live stadium with an orbiting camera behind the menu UI.
 ## Every button leads to implemented functionality (no placeholders).
 
-const SQUAD_INFO := ["viewer", "SQUAD VIEWER (3D)", "Inspect every footballer up close: rotate the 3D model, look at faces, hair, kits (home / away / keeper), boots and body proportions, and preview the animations."]
-const DB_INFO := ["squads", "SQUADS & DATABASE", "18 fictional teams (two leagues and four national sides), 322 players. Pick line-ups, formations, tactics, captains and set-piece takers; transfer players; export or import CSV. Ratings are internal FOOTBALL 27 ratings."]
-const MATCH_INFO := ["match", "EXHIBITION MATCH", "Full football match against an AI side: 11 v 11 or 5-a-side, kick-offs, throw-ins, corners, goal kicks, free kicks, penalties, offside, fouls and cards, half-time and full-time. Play or watch AI vs AI."]
-const MODES := [
-	["free", "TRAINING GROUND", "Free practice with an AI teammate against a reactive goalkeeper. Pass, dribble, shoot, switch players. Tracks goals, shots and pass accuracy."],
-	["shooting", "SHOOTING CHALLENGE", "60 seconds. Random spots between 17 and 28 metres. Beat the keeper — top-corner goals count double."],
-	["1v1", "1V1 ATTACK", "Ten attempts to beat a pressing AI defender and the goalkeeper. Tackles, jockeying and 1v1 keeper rushes."],
+## Menu entries: [id, label, feature-card title, body]. Every enabled entry
+## opens working functionality; CAREER MODE is shown as plain text only.
+const ROOT := [
+	["kickoff", "KICK OFF", "KICK OFF", "Full football match against an AI side: 11 v 11 or 5-a-side with kick-offs, throw-ins, corners, goal kicks, free kicks, penalties, offside, fouls and cards. Pick teams and kits, the stadium, weather and time, difficulty and your line-up — or watch the computer play itself."],
+	["tournament", "TOURNAMENT", "TOURNAMENT", "Take a club or national team through a full league competition. Play your fixtures in the match engine or simulate them; the table, results and champion are saved between sessions."],
+	["career", "CAREER MODE", "CAREER MODE", "In development — not playable yet."],
+	["training", "TRAINING", "TRAINING", "Free practice with an AI team-mate, the 60-second Shooting Challenge and 1v1 Attack. Personal bests are saved."],
+	["team", "TEAM MANAGEMENT", "TEAM MANAGEMENT", "Edit squads, line-ups, formations, tactics, captains and set-piece takers; transfer players; import and export CSV — or inspect every footballer in the 3D Squad Viewer."],
+	["settings", "SETTINGS", "SETTINGS", "Graphics, display and resolution, audio, camera, gameplay, control remapping, gamepad and accessibility."],
+	["exit", "EXIT GAME", "EXIT GAME", "Close FOOTBALL 27. Settings and records are already saved."],
+]
+const TRAINING := [
+	["free", "TRAINING GROUND", "TRAINING GROUND", "Free practice with an AI team-mate against a reactive goalkeeper. Pass, dribble, shoot and switch players. Tracks goals, shots and pass accuracy."],
+	["shooting", "SHOOTING CHALLENGE", "SHOOTING CHALLENGE", "60 seconds. Random spots between 17 and 28 metres. Beat the keeper — top-corner goals count double."],
+	["1v1", "1V1 ATTACK", "1V1 ATTACK", "Ten attempts to beat a pressing AI defender and the goalkeeper. Tackles, jockeying and keeper rushes."],
+]
+const TEAM := [
+	["squads", "SQUADS & DATABASE", "SQUADS & DATABASE", "18 fictional teams (two leagues and four national sides) and 322 players. Line-ups, formations, tactics, captains and takers; transfers; CSV import / export. All ratings are internal FOOTBALL 27 ratings."],
+	["viewer", "SQUAD VIEWER (3D)", "SQUAD VIEWER", "Inspect every footballer up close: rotate the 3D model, look at faces, hair, kits (home / away / keeper), boots and body proportions, and preview animations."],
 ]
 
 var _cam: Camera3D
 var _t := 0.0
-var _info_title: Label
-var _info_body: Label
-var _info_best: Label
-var _info_panel: Control
-var _menu_box: VBoxContainer
-var _settings: SettingsPanel
-var _match_setup: MatchSetupPanel
-var _tagline: Label
-var _bindings: KeyBindingsPanel
-var _controls: PanelContainer
 var _players: Array[FootballPlayer] = []
-var _first_button: Button
+var _ui: Control
+var _menu_root: Control
+var _menu_box: VBoxContainer
+var _menu_crumb: Label
+var _card_title: Label
+var _card_body: Label
+var _card_extra: Label
+var _card: PanelContainer
+var _level := "root"
+var _last_root := 0
+var _focus_idx := 0
+var _overlay_host: Control
+var _overlay: Control = null
 
 
 func _ready() -> void:
@@ -69,8 +83,6 @@ func _exit_tree() -> void:
 
 
 func _process(dt: float) -> void:
-	if _info_panel != null:
-		_info_panel.visible = _menu_box.visible
 	_t += dt
 	var a := _t * 0.06 + 0.6
 	var r := 15.0 + sin(_t * 0.1) * 3.0
@@ -86,248 +98,340 @@ func _physics_process(dt: float) -> void:
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.theme = UITheme.get_theme()
-	layer.add_child(root)
+	_ui = Control.new()
+	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ui.theme = UITheme.get_theme()
+	layer.add_child(_ui)
+	_ui.add_child(_gradient(Vector2(0, 0.5), Vector2(1, 0.5), 0.94, 0.0, Control.PRESET_LEFT_WIDE, 1200))
+	_ui.add_child(_gradient(Vector2(0.5, 1), Vector2(0.5, 0), 0.9, 0.0, Control.PRESET_BOTTOM_WIDE, 300))
+	_menu_root = Control.new()
+	_menu_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_menu_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_menu_root)
+	# --- top bar: wordmark + status chips
+	var top := HBoxContainer.new()
+	HUD.place(top, Control.PRESET_TOP_WIDE, Vector2(96, 56), Vector2.ZERO)
+	top.offset_right = -96
+	top.offset_bottom = 150
+	top.add_theme_constant_override("separation", 0)
+	_menu_root.add_child(top)
+	var mark := HBoxContainer.new()
+	mark.add_theme_constant_override("separation", 10)
+	mark.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(mark)
+	mark.add_child(UITheme.display("FOOTBALL", 84, UITheme.TEXT, 800))
+	var n27 := UITheme.display("27", 84, UITheme.ACCENT, 800)
+	mark.add_child(n27)
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 10)
+	chips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(chips)
+	var db := FootballDB.shared()
+	for c in ["SEASON " + str(db.meta.get("season", "")), "DIFFICULTY · " + str(GameSettings.DIFFICULTY_NAMES[GameSettings.difficulty]).to_upper(),
+			"%d TEAMS · %d PLAYERS" % [db.teams.size(), db.players.size()]]:
+		chips.add_child(_chip(c))
+	# --- left column
+	var col := VBoxContainer.new()
+	HUD.place(col, Control.PRESET_LEFT_WIDE, Vector2(96, 230), Vector2.ZERO)
+	col.offset_right = 760
+	col.offset_bottom = -120
+	col.add_theme_constant_override("separation", 6)
+	_menu_root.add_child(col)
+	_menu_crumb = UITheme.caption("Main menu", 17, UITheme.ACCENT)
+	col.add_child(_menu_crumb)
+	col.add_child(UITheme.accent_bar(64, 4))
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 14)
+	col.add_child(gap)
+	_menu_box = VBoxContainer.new()
+	_menu_box.add_theme_constant_override("separation", 2)
+	col.add_child(_menu_box)
+	# --- right feature card
+	_card = PanelContainer.new()
+	HUD.place(_card, Control.PRESET_BOTTOM_RIGHT, Vector2(-760, -440), Vector2(664, 0))
+	_card.offset_bottom = -150
+	_card.grow_vertical = Control.GROW_DIRECTION_BEGIN   # long text grows upwards, never over the footer
+	_card.add_theme_stylebox_override("panel", UITheme.panel_box(Color(UITheme.BG, 0.82)))
+	_menu_root.add_child(_card)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 10)
+	_card.add_child(cv)
+	cv.add_child(UITheme.accent_bar(48, 4))
+	_card_title = UITheme.display("", 50, UITheme.TEXT, 700)
+	cv.add_child(_card_title)
+	_card_body = UITheme.label("", 20, UITheme.TEXT_DIM, 500)
+	_card_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cv.add_child(_card_body)
+	_card_extra = UITheme.label("", 19, UITheme.ACCENT, 700)
+	_card_extra.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cv.add_child(_card_extra)
+	# --- bottom hints + footer
+	var foot := HBoxContainer.new()
+	HUD.place(foot, Control.PRESET_BOTTOM_WIDE, Vector2(96, -84), Vector2.ZERO)
+	foot.offset_right = -96
+	foot.offset_bottom = -44
+	_menu_root.add_child(foot)
+	var hints := UITheme.hint_bar([["↑↓", "Navigate"], ["ENTER", "Select"], ["ESC", "Back"]])
+	hints.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(hints)
+	foot.add_child(UITheme.label("Original game · fictional teams and players · internal ratings", 16, UITheme.TEXT_DIM, 500))
+	# --- overlay host (full-screen sub-screens)
+	_overlay_host = Control.new()
+	_overlay_host.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_overlay_host)
+	_show_level("root", 0)
+	UITheme.reveal(col, Vector2(-40, 0), 0.35)
+	UITheme.reveal(_card, Vector2(40, 0), 0.35, 0.08)
+	# Visual-inspection hook / return target.
+	var want := str(DebugCapture.args.get("menu-panel", ""))
+	if SceneRouter.menu_open != "":
+		want = SceneRouter.menu_open
+		SceneRouter.menu_open = ""
+	match want:
+		"match", "kickoff":
+			_activate("kickoff")
+		"tournament", "settings", "squads":
+			_activate(want)
+		"training", "team":
+			_activate(want)
+		"controls":
+			_activate("settings")
+			(_overlay as SettingsPanel).open_tab("controls")
+		"bindings":
+			_activate("settings")
+			(_overlay as SettingsPanel).open_tab("controls")
+			(_overlay as SettingsPanel).open_bindings()
 
-	# Left gradient for legibility
-	var grad := TextureRect.new()
+
+func _gradient(from: Vector2, to: Vector2, a0: float, a1: float, preset: int, extent: float) -> TextureRect:
+	var tr := TextureRect.new()
 	var gt := GradientTexture2D.new()
 	var g := Gradient.new()
-	g.set_color(0, Color(0.03, 0.05, 0.11, 0.95))
-	g.set_color(1, Color(0.03, 0.05, 0.11, 0.0))
+	g.set_color(0, Color(UITheme.BG, a0))
+	g.set_color(1, Color(UITheme.BG, a1))
 	gt.gradient = g
-	gt.fill_from = Vector2(0, 0)
-	gt.fill_to = Vector2(1, 0)
-	grad.texture = gt
-	grad.stretch_mode = TextureRect.STRETCH_SCALE
-	grad.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	grad.offset_right = 1150
-	grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(grad)
-
-	var left := VBoxContainer.new()
-	left.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	left.offset_left = 96
-	left.offset_top = 90
-	left.offset_right = 700
-	left.offset_bottom = -60
-	left.add_theme_constant_override("separation", 10)
-	root.add_child(left)
-
-	var logo_small := UITheme.label("F O O T B A L L", 34, UITheme.TEXT, 800)
-	logo_small.add_theme_font_override("font", UITheme.display_font())
-	left.add_child(logo_small)
-	var logo := UITheme.label("27", 168, UITheme.ACCENT, 900)
-	logo.add_theme_font_override("font", UITheme.display_font())
-	logo.add_theme_constant_override("line_spacing", -40)
-	left.add_child(logo)
-	var tag := UITheme.label("THE BEAUTIFUL GAME, ENGINEERED.", 18, UITheme.ACCENT2, 700)
-	left.add_child(tag)
-	_tagline = tag
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 26)
-	left.add_child(spacer)
-
-	_menu_box = VBoxContainer.new()
-	_menu_box.add_theme_constant_override("separation", 10)
-	left.add_child(_menu_box)
-	var mb := _menu_button(MATCH_INFO[1], func() -> void:
-		_open(_match_setup)
-		_match_setup.focus_first())
-	mb.focus_entered.connect(_show_info.bind(MATCH_INFO))
-	mb.mouse_entered.connect(_show_info.bind(MATCH_INFO))
-	_first_button = mb
-	for m in MODES:
-		var b := _menu_button(m[1], func() -> void: SceneRouter.goto_training(m[0]))
-		b.focus_entered.connect(_show_info.bind(m))
-		b.mouse_entered.connect(_show_info.bind(m))
-		if _first_button == null:
-			_first_button = b
-	var dbb := _menu_button(DB_INFO[1], func() -> void:
-		_open(_squads)
-		_squads.focus_first())
-	dbb.focus_entered.connect(_show_info.bind(DB_INFO))
-	dbb.mouse_entered.connect(_show_info.bind(DB_INFO))
-	var sq := _menu_button(SQUAD_INFO[1], func() -> void: SceneRouter.goto_inspect())
-	sq.focus_entered.connect(_show_info.bind(SQUAD_INFO))
-	sq.mouse_entered.connect(_show_info.bind(SQUAD_INFO))
-	_menu_button("CONTROLS", func() -> void: _open(_controls))
-	_menu_button("SETTINGS", func() -> void:
-		_open(_settings)
-		_settings.focus_first())
-	_menu_button("QUIT", func() -> void: get_tree().quit())
-
-	var foot := UITheme.label("v%s  ·  Phase 5: football database & squads  ·  original game, fictional clubs and players" % ProjectSettings.get_setting("application/config/version"), 15, UITheme.TEXT_DIM)
-	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	foot.offset_left = 96
-	foot.offset_top = -48
-	foot.offset_right = 1400
-	foot.offset_bottom = -20
-	root.add_child(foot)
-
-	# Info panel (right)
-	var info := PanelContainer.new()
-	info.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	info.offset_left = -620
-	info.offset_right = -96
-	info.offset_top = 40
-	info.offset_bottom = 330
-	info.add_theme_stylebox_override("panel", UITheme.box(Color(0.05, 0.08, 0.17, 0.82), 16, 1, Color(1, 1, 1, 0.08)))
-	root.add_child(info)
-	_info_panel = info
-	var iv := VBoxContainer.new()
-	iv.add_theme_constant_override("separation", 10)
-	info.add_child(iv)
-	_info_title = UITheme.label("", 34, UITheme.ACCENT, 900)
-	_info_title.add_theme_font_override("font", UITheme.display_font())
-	iv.add_child(_info_title)
-	_info_body = UITheme.label("", 20, UITheme.TEXT)
-	_info_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info_body.custom_minimum_size = Vector2(480, 0)
-	iv.add_child(_info_body)
-	_info_best = UITheme.label("", 20, UITheme.ACCENT2, 700)
-	iv.add_child(_info_best)
-
-	# Overlays
-	var cc := CenterContainer.new()
-	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	cc.offset_top = 90.0   # keep overlays clear of the logo
-	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(cc)
-	_settings = SettingsPanel.new()
-	_settings.visible = false
-	_settings.closed.connect(_close_overlays)
-	cc.add_child(_settings)
-	_squads = SquadScreen.new()
-	_squads.visible = false
-	_squads.closed.connect(_close_overlays)
-	cc.add_child(_squads)
-	_match_setup = MatchSetupPanel.new()
-	_match_setup.visible = false
-	_match_setup.closed.connect(_close_overlays)
-	cc.add_child(_match_setup)
-	_bindings = KeyBindingsPanel.new()
-	_bindings.visible = false
-	_bindings.closed.connect(func() -> void:
-		_bindings.visible = false
-		_controls_body.text = _controls_text()
-		_controls.visible = true
-		(_controls.get_child(0).get_child(2).get_child(0) as Button).grab_focus())
-	cc.add_child(_bindings)
-	_controls = PanelContainer.new()
-	_controls.visible = false
-	cc.add_child(_controls)
-	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 12)
-	_controls.add_child(cv)
-	var ct := UITheme.label("CONTROLS", 40, UITheme.TEXT, 900)
-	ct.add_theme_font_override("font", UITheme.display_font())
-	cv.add_child(ct)
-	_controls_body = UITheme.label(_controls_text(), 18, UITheme.TEXT)
-	_controls_body.add_theme_font_override("font", HUD._mono())
-	cv.add_child(_controls_body)
-	var ch := HBoxContainer.new()
-	ch.add_theme_constant_override("separation", 12)
-	cv.add_child(ch)
-	var custom := Button.new()
-	custom.text = "CUSTOMISE"
-	custom.custom_minimum_size = Vector2(220, 52)
-	custom.pressed.connect(func() -> void:
-		_controls.visible = false
-		_bindings.visible = true
-		_bindings.focus_first())
-	ch.add_child(custom)
-	var back := Button.new()
-	back.text = "BACK"
-	back.custom_minimum_size = Vector2(220, 52)
-	back.pressed.connect(_close_overlays)
-	ch.add_child(back)
-
-	_show_info(MATCH_INFO)
-	_first_button.grab_focus()
-	# Visual-inspection hook: --menu-panel=match|bindings|controls|settings
-	match str(DebugCapture.args.get("menu-panel", "")):
-		"match":
-			_open(_match_setup)
-		"bindings":
-			_menu_box.visible = false
-			_bindings.visible = true
-		"controls":
-			_open(_controls)
-		"settings":
-			_open(_settings)
-		"squads":
-			_open(_squads)
+	gt.fill_from = from
+	gt.fill_to = to
+	gt.width = 64
+	gt.height = 64
+	tr.texture = gt
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.set_anchors_preset(preset)
+	if preset == Control.PRESET_LEFT_WIDE:
+		tr.offset_right = extent
+	else:
+		tr.offset_top = -extent
+	return tr
 
 
-var _controls_body: Label
-var _squads: SquadScreen
+func _chip(text: String) -> PanelContainer:
+	var p := PanelContainer.new()
+	var st := UITheme.box(Color(1, 1, 1, 0.07), 3, 1, Color(1, 1, 1, 0.12))
+	st.content_margin_left = 14
+	st.content_margin_right = 14
+	st.content_margin_top = 6
+	st.content_margin_bottom = 6
+	p.add_theme_stylebox_override("panel", st)
+	p.add_child(UITheme.caption(text, 15, UITheme.TEXT))
+	return p
 
 
-func _controls_text() -> String:
-	return GameSettings.help_lines() + "\n\nHold a kick button to charge power; release to strike. Aim with the movement direction.\nNear a dropping ball any kick button heads or volleys it. Lob from wide in the final third = cross.\nWithout the ball: Shoot = standing tackle, Lob = slide tackle. Keyboard and Xbox-style pads supported."
+func _items(level: String) -> Array:
+	match level:
+		"training":
+			return TRAINING
+		"team":
+			return TEAM
+	return ROOT
 
 
-func _menu_button(text: String, cb: Callable) -> Button:
+func _show_level(level: String, focus_index: int) -> void:
+	_level = level
+	for c in _menu_box.get_children():
+		_menu_box.remove_child(c)
+		c.queue_free()
+	_menu_crumb.text = {"root": "Main menu", "training": "Main menu · Training", "team": "Main menu · Team management"}[level]
+	var first: Control = null
+	var items := _items(level)
+	var k := 0
+	for it in items:
+		var e: Control = _entry(it)
+		_menu_box.add_child(e)
+		if e is Button and (first == null or k == focus_index):
+			first = e
+		k += 1
+	if level != "root":
+		var b := _entry(["back", "‹  BACK", "BACK", "Return to the main menu."])
+		_menu_box.add_child(b)
+	if first != null:
+		first.grab_focus()
+	if not UITheme.reduce_motion:
+		var i := 0
+		for e in _menu_box.get_children():
+			UITheme.reveal(e, Vector2(-24, 0), 0.2, 0.03 * i)
+			i += 1
+
+
+func _entry(it: Array) -> Control:
+	var id: String = it[0]
+	if id == "career":
+		# Not implemented: plain text, not focusable, never a button.
+		var h := HBoxContainer.new()
+		h.custom_minimum_size = Vector2(620, 70)
+		h.add_theme_constant_override("separation", 16)
+		var l := UITheme.display(it[1], 50, Color(UITheme.TEXT_DIM, 0.55), 700)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(l)
+		var tag := UITheme.caption("In development", 15, UITheme.TEXT_DIM)
+		tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(tag)
+		return h
 	var b := Button.new()
-	b.text = text
+	b.text = it[1]
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(460, 62)
-	b.add_theme_font_size_override("font_size", 26)
-	b.add_theme_font_override("font", UITheme.font(800))
-	b.pressed.connect(func() -> void:
-		AudioBank.play("ui_click", -4.0)
-		cb.call())
-	b.mouse_entered.connect(func() -> void: AudioBank.play("ui_hover", -14.0))
+	b.custom_minimum_size = Vector2(620, 70)
+	b.add_theme_font_override("font", UITheme.display_font(700))
+	b.add_theme_font_size_override("font_size", 50)
+	var clear := StyleBoxFlat.new()
+	clear.bg_color = Color(0, 0, 0, 0)
+	clear.content_margin_left = 18
+	var hov := UITheme.skew_box(Color(1, 1, 1, 0.06), 0.18)
+	hov.content_margin_left = 18
+	var foc := UITheme.skew_box(UITheme.ACCENT, 0.18)
+	foc.content_margin_left = 18
+	b.add_theme_stylebox_override("normal", clear)
+	b.add_theme_stylebox_override("hover", hov)
+	b.add_theme_stylebox_override("pressed", foc)
+	b.add_theme_stylebox_override("focus", foc)
+	b.add_theme_color_override("font_color", UITheme.TEXT)
+	b.add_theme_color_override("font_hover_color", UITheme.TEXT)
+	b.add_theme_color_override("font_focus_color", UITheme.BG)
+	b.add_theme_color_override("font_pressed_color", UITheme.BG)
+	b.add_theme_color_override("font_hover_pressed_color", UITheme.BG)
 	b.focus_entered.connect(func() -> void:
-		var tw := b.create_tween()
-		tw.tween_property(b, "position:x", 14.0, 0.12))
-	b.focus_exited.connect(func() -> void:
-		var tw := b.create_tween()
-		tw.tween_property(b, "position:x", 0.0, 0.12))
-	_menu_box.add_child(b)
+		_show_card(it)
+		UITheme._hover())
+	b.mouse_entered.connect(func() -> void: b.grab_focus())
+	b.pressed.connect(func() -> void:
+		UITheme._click()
+		_activate(id))
 	return b
 
 
-func _show_info(m: Array) -> void:
-	_info_title.text = m[1]
-	_info_body.text = m[2]
-	match m[0]:
-		"match":
-			_info_best.text = "Match length: %d minutes · Difficulty: %s" % [GameSettings.MATCH_LENGTHS[GameSettings.match_length], GameSettings.DIFFICULTY_NAMES[GameSettings.difficulty]]
+func _show_card(it: Array) -> void:
+	_card_title.text = it[2]
+	_card_body.text = it[3]
+	var extra := ""
+	match str(it[0]):
+		"kickoff":
+			extra = "Last settings: %d-minute match · %s" % [GameSettings.MATCH_LENGTHS[GameSettings.match_length], GameSettings.DIFFICULTY_NAMES[GameSettings.difficulty]]
+		"tournament":
+			var t: Tournament = SceneRouter.tournament if SceneRouter.tournament != null else (Tournament.load_saved() if not DebugCapture.bot else null)
+			extra = ("In progress: %s · %s" % [t.name, "finished" if t.is_finished() else "round %d of %d" % [t.current_round(), t.rounds()]]) if t != null else "No tournament in progress."
 		"shooting":
-			_info_best.text = "Personal best: %d" % GameSettings.best_shooting
+			extra = "Personal best: %d" % GameSettings.best_shooting
 		"1v1":
-			_info_best.text = "Personal best: %d / 10" % GameSettings.best_one_v_one
-		_:
-			_info_best.text = "Difficulty: %s" % GameSettings.DIFFICULTY_NAMES[GameSettings.difficulty]
+			extra = "Personal best: %d / 10" % GameSettings.best_one_v_one
+	_card_extra.text = extra
+	_card_extra.visible = extra != ""
+	UITheme.reveal(_card, Vector2.ZERO, 0.15)
+
+
+func _activate(id: String) -> void:
+	_focus_idx = _index_of(_items(_level), id)
+	if _level == "root":
+		_last_root = _focus_idx
+	match id:
+		"kickoff":
+			var pm := PreMatchScreen.new()
+			pm.closed.connect(_close_overlay)
+			_open(pm)
+		"tournament":
+			var ts := TournamentScreen.new()
+			ts.bot = DebugCapture.bot
+			ts.closed.connect(_close_overlay)
+			ts.play_fixture.connect(_play_fixture)
+			_open(ts)
+		"training", "team":
+			_show_level(id, 0)
+		"free", "shooting", "1v1":
+			SceneRouter.goto_training(id)
+		"squads":
+			var host := Control.new()
+			host.set_anchors_preset(Control.PRESET_FULL_RECT)
+			var dim := ColorRect.new()
+			dim.color = Color(UITheme.BG, 0.9)
+			dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+			host.add_child(dim)
+			var cc := CenterContainer.new()
+			cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+			host.add_child(cc)
+			var sq := SquadScreen.new()
+			sq.closed.connect(_close_overlay)
+			cc.add_child(sq)
+			host.set_meta("focus", sq)
+			_open(host)
+		"viewer":
+			SceneRouter.goto_inspect()
+		"settings":
+			var sp := SettingsPanel.new()
+			sp.closed.connect(_close_overlay)
+			_open(sp)
+		"exit":
+			get_tree().quit()
+		"back":
+			_show_level("root", _last_root)
+
+
+func _index_of(items: Array, id: String) -> int:
+	for i in items.size():
+		if items[i][0] == id:
+			return i
+	return 0
+
+
+func _play_fixture(index: int) -> void:
+	var pm := PreMatchScreen.new()
+	pm.tournament = SceneRouter.tournament
+	pm.fixture = index
+	pm.closed.connect(func() -> void: _activate("tournament"))
+	_open(pm)
 
 
 func _open(panel: Control) -> void:
-	_menu_box.visible = false
-	_tagline.visible = false
-	panel.visible = true
-	if panel == _controls:
-		_controls_body.text = _controls_text()
-		(_controls.get_child(0).get_child(2).get_child(1) as Button).grab_focus()
+	if _overlay != null:
+		_overlay.queue_free()
+	_overlay = panel
+	_menu_root.visible = false
+	_overlay_host.add_child(panel)
+	var f: Variant = panel.get_meta("focus") if panel.has_meta("focus") else panel
+	if f != null and (f as Object).has_method("focus_first"):
+		(f as Object).call("focus_first")
+	UITheme.reveal(panel, Vector2(0, 0), 0.18)
 
 
-func _close_overlays() -> void:
-	_settings.visible = false
-	_controls.visible = false
-	_match_setup.visible = false
-	_squads.visible = false
-	_bindings.visible = false
-	_menu_box.visible = true
-	_tagline.visible = true
-	_first_button.grab_focus()
+func _close_overlay() -> void:
+	if _overlay != null:
+		_overlay.queue_free()
+		_overlay = null
+	_menu_root.visible = true
+	_show_level(_level, _focus_idx)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _bindings.is_listening():
+	if not event.is_action_pressed("pause") and not event.is_action_pressed("ui_cancel"):
 		return
-	if event.is_action_pressed("pause") and not _menu_box.visible:
-		_close_overlays()
+	if _overlay != null:
+		if _overlay is SettingsPanel and (_overlay as SettingsPanel).is_listening():
+			return
+		if _overlay.has_method("back"):
+			_overlay.call("back")
+		else:
+			_close_overlay()
+		get_viewport().set_input_as_handled()
+	elif _level != "root":
+		_show_level("root", _last_root)
 		get_viewport().set_input_as_handled()

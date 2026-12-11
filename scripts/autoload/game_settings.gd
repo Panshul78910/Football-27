@@ -13,8 +13,22 @@ const CAMERA_NAMES := ["Broadcast", "Pro (behind player)", "Pitch-side", "Aerial
 const ZOOM_NAMES := ["Near", "Normal", "Far"]
 ## Real minutes per match (two halves); the clock always shows 90 minutes.
 const MATCH_LENGTHS := [4, 6, 10, 16, 20, 30, 90]
+const DISPLAY_MODES := ["Windowed", "Borderless fullscreen", "Exclusive fullscreen"]
+const RESOLUTIONS := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
+const RENDER_SCALES := [0.5, 0.67, 0.77, 1.0]
+const FPS_LIMITS := [0, 30, 60, 120, 144]
+const TEXT_SCALES := [1.0, 1.12, 1.25]
+const PAD_STYLES := ["Xbox", "PlayStation"]
+const DEADZONES := [0.1, 0.15, 0.2, 0.25, 0.3]
 
-var fullscreen := false
+## Button-prompt naming for pads (0 Xbox, 1 PlayStation); static so pad_name() can use it.
+static var pad_style := 0
+
+var fullscreen := false       # derived from display_mode (kept for older code)
+var display_mode := 0
+var resolution := 1            # index into RESOLUTIONS (windowed mode)
+var render_scale := 3          # index into RENDER_SCALES
+var fps_limit := 0             # index into FPS_LIMITS
 var vsync := true
 var quality := 2
 ## 1 = rigged MakeHuman-based footballers, 0 = light primitive bodies.
@@ -23,6 +37,14 @@ var camera_mode := 0
 var camera_zoom := 1
 var master_volume := 0.8
 var crowd_volume := 0.6
+var effects_volume := 0.9
+var menu_volume := 0.7
+var camera_shake := true
+var pad_deadzone := 2          # index into DEADZONES
+var vibration := true
+var text_scale := 0            # index into TEXT_SCALES
+var colorblind := false        # blue / orange team markers with shapes
+var reduce_motion := false
 var difficulty := 2
 var show_help := true
 var best_shooting := 0
@@ -61,6 +83,19 @@ func load_settings() -> void:
 	if cfg.load(PATH) != OK:
 		return
 	fullscreen = cfg.get_value("display", "fullscreen", fullscreen)
+	display_mode = int(cfg.get_value("display", "mode", 1 if fullscreen else 0))
+	resolution = int(cfg.get_value("display", "resolution", resolution))
+	render_scale = int(cfg.get_value("display", "render_scale", render_scale))
+	fps_limit = int(cfg.get_value("display", "fps_limit", fps_limit))
+	effects_volume = float(cfg.get_value("audio", "effects", effects_volume))
+	menu_volume = float(cfg.get_value("audio", "menu", menu_volume))
+	camera_shake = bool(cfg.get_value("gameplay", "camera_shake", camera_shake))
+	pad_deadzone = int(cfg.get_value("input", "pad_deadzone", pad_deadzone))
+	vibration = bool(cfg.get_value("input", "vibration", vibration))
+	pad_style = int(cfg.get_value("input", "pad_style", pad_style))
+	text_scale = int(cfg.get_value("access", "text_scale", text_scale))
+	colorblind = bool(cfg.get_value("access", "colorblind", colorblind))
+	reduce_motion = bool(cfg.get_value("access", "reduce_motion", reduce_motion))
 	vsync = cfg.get_value("display", "vsync", vsync)
 	quality = cfg.get_value("display", "quality", quality)
 	player_models = cfg.get_value("display", "player_models", player_models)
@@ -90,7 +125,20 @@ func load_settings() -> void:
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("display", "fullscreen", fullscreen)
+	cfg.set_value("display", "fullscreen", display_mode > 0)
+	cfg.set_value("display", "mode", display_mode)
+	cfg.set_value("display", "resolution", resolution)
+	cfg.set_value("display", "render_scale", render_scale)
+	cfg.set_value("display", "fps_limit", fps_limit)
+	cfg.set_value("audio", "effects", effects_volume)
+	cfg.set_value("audio", "menu", menu_volume)
+	cfg.set_value("gameplay", "camera_shake", camera_shake)
+	cfg.set_value("input", "pad_deadzone", pad_deadzone)
+	cfg.set_value("input", "vibration", vibration)
+	cfg.set_value("input", "pad_style", pad_style)
+	cfg.set_value("access", "text_scale", text_scale)
+	cfg.set_value("access", "colorblind", colorblind)
+	cfg.set_value("access", "reduce_motion", reduce_motion)
 	cfg.set_value("display", "vsync", vsync)
 	cfg.set_value("display", "quality", quality)
 	cfg.set_value("display", "player_models", player_models)
@@ -115,19 +163,53 @@ func save_settings() -> void:
 
 
 func apply() -> void:
-	if DisplayServer.get_name() != "headless":
-		if fullscreen:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
-		elif DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	display_mode = clampi(display_mode, 0, DISPLAY_MODES.size() - 1)
+	fullscreen = display_mode > 0
+	var dc := get_node_or_null("/root/DebugCapture")
+	# Automated captures size the window themselves (--resolution); leave it alone.
+	var managed_window: bool = DisplayServer.get_name() != "headless" and not (dc != null and dc.args.has("capture"))
+	if managed_window:
+		var want: int = [DisplayServer.WINDOW_MODE_WINDOWED, DisplayServer.WINDOW_MODE_FULLSCREEN,
+			DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN][display_mode]
+		var cur := DisplayServer.window_get_mode()
+		if int(cur) != want and not (want == DisplayServer.WINDOW_MODE_WINDOWED and cur == DisplayServer.WINDOW_MODE_MAXIMIZED):
+			DisplayServer.window_set_mode(want as DisplayServer.WindowMode)
+		if display_mode == 0:
+			var r: Vector2i = RESOLUTIONS[clampi(resolution, 0, RESOLUTIONS.size() - 1)]
+			var screen := DisplayServer.screen_get_usable_rect()
+			r = Vector2i(mini(r.x, screen.size.x), mini(r.y, screen.size.y))
+			if DisplayServer.window_get_size() != r:
+				DisplayServer.window_set_size(r)
+				DisplayServer.window_set_position(screen.position + (screen.size - r) / 2)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = FPS_LIMITS[clampi(fps_limit, 0, FPS_LIMITS.size() - 1)]
 	var vp := get_viewport()
 	if vp != null:
 		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][clampi(quality, 0, 3)]
 		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality <= 1 else Viewport.SCREEN_SPACE_AA_DISABLED
-		vp.scaling_3d_scale = 0.8 if quality == 0 else 1.0
+		var rs: float = RENDER_SCALES[clampi(render_scale, 0, RENDER_SCALES.size() - 1)]
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if rs < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+		vp.scaling_3d_scale = rs
+	var root := get_tree().root if is_inside_tree() else null
+	if root != null:
+		root.content_scale_factor = TEXT_SCALES[clampi(text_scale, 0, TEXT_SCALES.size() - 1)]
+	UITheme.reduce_motion = reduce_motion
+	for a in ["move_up", "move_down", "move_left", "move_right"]:
+		if InputMap.has_action(a):
+			InputMap.action_set_deadzone(a, DEADZONES[clampi(pad_deadzone, 0, DEADZONES.size() - 1)])
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(master_volume, 0.0001)))
 	changed.emit()
+
+
+## Gamepad rumble (only when enabled and a pad is connected).
+func rumble(weak: float, strong: float, seconds: float) -> void:
+	if vibration and not Input.get_connected_joypads().is_empty():
+		Input.start_joy_vibration(Input.get_connected_joypads()[0], weak, strong, seconds)
+
+
+## Team marker colours: team colours normally, blue / orange in colour-blind mode.
+func marker_colors(a: Color, b: Color) -> Array:
+	return [Color(0.2, 0.55, 1.0), Color(1.0, 0.6, 0.1)] if colorblind else [a, b]
 
 
 func set_record(key: String, value: int) -> bool:
@@ -209,6 +291,12 @@ static func pad_name(code: int) -> String:
 	if code < 0:
 		return "—"
 	if code < 100:
+		if pad_style == 1:
+			var ps := {JOY_BUTTON_A: "Cross", JOY_BUTTON_B: "Circle", JOY_BUTTON_X: "Square", JOY_BUTTON_Y: "Triangle",
+				JOY_BUTTON_LEFT_SHOULDER: "L1", JOY_BUTTON_RIGHT_SHOULDER: "R1", JOY_BUTTON_BACK: "Share",
+				JOY_BUTTON_START: "Options", JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3"}
+			if ps.has(code):
+				return ps[code]
 		var names := {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
 			JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB", JOY_BUTTON_BACK: "Back",
 			JOY_BUTTON_START: "Start", JOY_BUTTON_LEFT_STICK: "LS click", JOY_BUTTON_RIGHT_STICK: "RS click",
@@ -227,9 +315,9 @@ static func pad_name(code: int) -> String:
 		JOY_AXIS_RIGHT_Y:
 			return "Right stick " + ("down" if pos else "up")
 		JOY_AXIS_TRIGGER_LEFT:
-			return "LT"
+			return "L2" if pad_style == 1 else "LT"
 		JOY_AXIS_TRIGGER_RIGHT:
-			return "RT"
+			return "R2" if pad_style == 1 else "RT"
 	return "Axis %d" % axis
 
 

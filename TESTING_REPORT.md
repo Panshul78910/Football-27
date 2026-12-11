@@ -18,7 +18,14 @@ Arc 140V, window 1600×900 (UI authored at 1920×1080).
 .\tools\run_godot.ps1 -Timeout 200 -- -- --scene=match --stadium=international --time=night --weather=rain --bot --perf --quit-frames=1500
 ```
 
-## 2. Unit tests — 72 / 72 passing
+## 2. Unit tests — 79 / 79 passing
+(`test_presentation` adds 7 (2026-12-11): xG reference values (6 m ≈ 0.47, penalty spot ≈ 0.20,
+20 m ≈ 0.06), angle / pressure / chip effects and symmetry; per-player stats from match events
+(completed / intercepted passes, saves, shots on target, goal + assist, fouls / cards), ratings and
+man of the match; unrated players under 10 minutes; tournament fixtures (even and odd team counts,
+each pair once, one match per team per round, home-and-away doubling); reproducible simulated results,
+a full season's table sums, champion, save / load round trip; quick-sim favours the stronger side with
+realistic goal totals; team line ratings and outfield star player.)
 (`test_stadium` adds 7: unique preset names; tier headroom ≥ 2.2 m and ≥ 2 m under every overhang;
 stands outside the boards; broadcast / pitch / aerial cameras in open air; atmosphere presets;
 intro flight path never passes through stands or roofs and ends at the broadcast pose;
@@ -54,6 +61,20 @@ no assertion fails; the PowerShell wrapper also fails the run on any `SCRIPT ERR
 - Screenshots inspected (`tests/output/`): `squads.png` (squad screen — the attribute table first overflowed
   and hid the goalkeeping ratings; compacted), `subs_panel.png` (pause → substitutions in a match),
   `match_setup.png` (Club default / Home team's ground options).
+
+## 2c. UI redesign runs (2026-12-11)
+- `tests/compile_all.gd` loads every script: 0 failures.
+- Captures inspected (`tests/output/ui/`, `tests/output/res/`): main menu, training and team sub-menus,
+  all 4 pre-match steps, tournament setup / mid-season hub / finished season, settings, squads, HUD in
+  play, half-time report, full-time SUMMARY / STATS / PLAYER RATINGS / KEY MOMENTS, at 1600×900 plus
+  1280×720, 1024×768 (4:3) and 2560×1080 (21:9) via `--window=WxH`.
+- Bugs found in captures and fixed: menu entries stacked on each other (slide animation fought the
+  container layout); full-screen sub-screens rendered at 0×0 (`set_anchors_preset` inside `_ready`
+  kept the old rect); pre-match pages pushed off-screen (slide froze a pre-layout size into the anchors);
+  team cards wider than the screen; feature card growing over the footer; goalkeeper chosen as
+  "star player"; HUD visible behind the match report; squad screen still calling competitions "data only".
+- Full 11v11 bot match (300 s halves, headless): kick-off → half-time → full-time, 10 AI substitutions,
+  0 script errors. `smoke_all.ps1`: all drills pass, all captures OK.
 
 ## 3. Gameplay soak tests (headless, `--fixed-fps 120`, AttackerBot as the user)
 Event counts from representative runs (bot is deliberately simple — no skill moves):
@@ -230,6 +251,11 @@ German 41.6k / 35.5k, traditional 10.6k / 8.3k, international 72.2k / 78.5k, tra
 - Squads screen: rendered and its operations unit-tested, but not clicked through by a person;
   the in-game IMPORT CSV button was not exercised with real user files (the same importer is unit-tested).
 - Substitutions panel: rendered in a match (`--open-subs`), changes tested in code; not made by a person in play.
+- New UI: navigated only through capture hooks (`--menu-panel`, `--prematch-step`, `--postmatch-tab`,
+  `--tournament-demo`); no person has clicked / pad-navigated through it, and transitions were seen as
+  stills, not motion. Playing a tournament fixture through to CONTINUE was not driven end-to-end
+  (the recording / simulation / table logic is unit-tested). Rumble untested without a pad.
+  Display-mode / resolution / render-scale switching at run time not exercised.
 - Stadiums: the crowd reactions (cheer, ooh, applause, wave) run without errors but were not watched
   in motion; Low / Medium quality stadium paths (painted crowd, no seats) not captured; the intro was
   checked from 4 still frames, not video; rain particles seen only in stills; cloudy weather not captured.
@@ -246,7 +272,9 @@ German 41.6k / 35.5k, traditional 10.6k / 8.3k, international 72.2k / 78.5k, tra
 | 5 | AI pass completion 59–70 % at equal difficulty (real ≈ 80 %); crosses / lofted passes rarely succeed; scoring rates vary widely between short samples | Medium | longer seeded runs, tune receiving / first touch, playtesting |
 | 7 | Laws not implemented: handball, back-pass, keeper 6-second, double touch, throw-in directly into goal, injuries (substitutions added in Phase 5) | Medium | later phase |
 | 11 | Engine "Node not inside tree" / "get_node() with absolute paths" errors printed by `test_stadium` (floodlight heads built with `look_at` outside the scene tree); tests pass | Low (tests only) | use `look_at_from_position` / build transforms by hand |
-| 12 | Competitions are data only; no league / cup / tournament mode yet | Medium | modes phase |
+| 12 | ~~Competitions are data only~~ Tournament mode plays any competition as a league; knock-out cups and shoot-outs not implemented | Medium | modes phase |
+| 14 | A substitute's stamina can drain from 1.0 to 0 in ~18 match minutes (soak 2026-12-11: Tobin Brackden on 55', off 73' at 0.00), much faster than starters; the AI then substitutes the substitute (allowed only at stamina ≤ 0.3) | Medium | investigate stamina drain after `Substitutions.apply` |
+| 15 | Short matches (e.g. 45 s halves) give thin report numbers (a handful of passes, few shots) — the stats match the rules counters; 10-minute matches give normal figures | Low | by design |
 | 13 | One shipped keeper (FC Meridian) is rated 86 in a 79-rated XI: a generator outlier, valid but generous | Low | tune generator spread if it matters in play |
 | 8 | Set-piece shapes are snapped into place (hidden by a cut) rather than walked into | Low | presentation choice |
 | 6 | 1v1 drill difficulty against humans unknown (bot wins 1–2/10) | Medium | playtest + tune defender stand-off and tackle rates |

@@ -7,6 +7,7 @@ extends Node
 ##   --bot                      the user's player is driven by AttackerBot
 ##   --capture=PATH             save a PNG of the viewport, then quit
 ##   --capture-frames=N         frame to capture on (default 180)
+##   --window=WxH               window size for multi-resolution captures
 ##   --quit-frames=N            quit after N frames (soak tests)
 ##   --log-events               print gameplay events to stdout
 ##   --perf                     FPS / frame timings per 240 frames + every hitch, printed at quit
@@ -37,6 +38,12 @@ func _ready() -> void:
 	_capture_path = args.get("capture", "")
 	_capture_frame = int(args.get("capture-frames", "180"))
 	_quit_frame = int(args.get("quit-frames", "-1"))
+	# Multi-resolution inspection: --window=WxH (the project's window-size
+	# override takes precedence over Godot's own --resolution flag).
+	if args.has("window") and DisplayServer.get_name() != "headless":
+		var wh := str(args["window"]).split("x")
+		if wh.size() == 2:
+			DisplayServer.window_set_size(Vector2i(int(wh[0]), int(wh[1])))
 	if args.get("scene", "") == "training":
 		SceneRouter.drill_id = args.get("drill", "free")
 		get_tree().change_scene_to_file.call_deferred(SceneRouter.TRAINING)

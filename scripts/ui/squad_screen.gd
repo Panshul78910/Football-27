@@ -197,7 +197,7 @@ func _fill_teams() -> void:
 		_transfer_ids.append(tid)
 	_transfer_opt.add_item("release (free agent)")
 	_transfer_ids.append("")
-	var lines := PackedStringArray(["COMPETITIONS (data only — competition modes in development):"])
+	var lines := PackedStringArray(["COMPETITIONS (playable as leagues in TOURNAMENT):"])
 	for cid in db.competitions:
 		var c: Dictionary = db.competitions[cid]
 		lines.append("· %s, %s, %d teams" % [c["name"], c.get("season", ""), (c.get("teams", []) as Array).size()])

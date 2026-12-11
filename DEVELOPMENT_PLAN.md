@@ -46,6 +46,11 @@ JSON database (players, teams, competitions, stadiums, kits, appearances), 322 f
 formation, tactics, captain, takers, transfers), substitutions in matches, CSV/JSON import and
 export with provenance checks (`DATABASE.md`).
 
+## Phase 4d — UI / UX redesign ✅ (2026-12-11)
+Design system, new main menu, loading screen, 4-step pre-match flow, tournament (league) mode,
+broadcast HUD, match reports with xG / ratings / MOTM / key moments, 7-tab settings incl. gamepad and
+accessibility; checked at 4 window sizes.
+
 ## Phase 5 — Feel, balance & rules depth
 1. Human playtesting with keyboard + gamepad; tune AI pass frequency, shot volume, keeper save rate
    (target ~65–70 % of on-target shots), 1v1 balance.
@@ -58,8 +63,8 @@ Replays (deterministic re-sim from the input log), weather affecting the ball (f
 crowd audio reacting to danger, simple text commentary feed, photo mode.
 
 ## Phase 7 — Modes & persistence
-League, cup and tournament modes on the database competitions, kit creator, career-lite, save slots,
-accessibility options (colour-blind HUD palette, text size).
+Knock-out cups with shoot-outs, kit creator, career-lite, save slots (league tournaments and
+accessibility options are done).
 
 ## Phase 8 — Release engineering
 Export presets (Windows x86_64), installer/zip, crash logging, performance profiling,

@@ -52,10 +52,37 @@ Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 par
 - 🟡 Balance: shots, goals, possession and fouls in realistic ranges on average; pass completion ~60–70 % (real ≈ 80 %); lofted passes and crosses rarely succeed; numbers vary a lot between 10-minute samples
 - ⬜ Not yet: tactical substitutions, player instructions, set-piece routines beyond the existing takers
 
-## Presentation
-- ✅ Cameras: broadcast, pro, pitch-level and aerial (camera button cycles them); HUD (scoreboard, restart banner, radar for 22, player card, stamina, live controls panel)
-- ✅ Main menu: Exhibition Match setup (clubs, format, formations, length, play/watch), training modes, Controls → Customise, Settings
-- ✅ Pause menu with controls rebinding; half-time / full-time stats overlays
+## Presentation & UI (Phase 6 UI redesign — 2026-12-11)
+- ✅ Design system (`UITheme`): charcoal surfaces, electric-lime + emerald accents, condensed display
+  type (Bahnschrift condensed) with Segoe UI body text, skewed primary buttons, carousel selectors
+  (`UISelector`), vector crests (`TeamCrest`), kit swatches (`KitSwatch`), live 3D player renders
+  (`PlayerRender`), comparison bars, hint bar, fade / slide reveals (off with *Reduce motion*)
+- ✅ Main menu over the live stadium: KICK OFF, TOURNAMENT, CAREER MODE (plain text "In development",
+  not a button), TRAINING (3 drills + personal bests), TEAM MANAGEMENT (Squads & Database, 3D Squad
+  Viewer), SETTINGS, EXIT GAME; feature card per item; Esc / back navigation
+- ✅ Loading screen: match-up crests, title, rotating tips, progress bar (threaded scene load)
+- ✅ Pre-match flow: 1 Teams (team, home / away kit with clash preview, line ratings, play home /
+  away / watch) → 2 Conditions (format, length, difficulty, stadium incl. home ground, time, weather,
+  intro) → 3 Line-up (formation, tactics, pitch with click-to-swap XI / bench, auto-pick; edits apply
+  to that match only) → 4 Preview (3D star players in kit, crests, line comparison, KICK OFF)
+- ✅ Tournament mode: any database competition as a league (single or home-and-away), table,
+  rounds, results, user fixtures played in the match engine (or simulated), others decided by a
+  documented rating-based model; champion screen; saved to `user://tournament.json` (never by bot runs).
+  Knock-out formats / shoot-outs: ⬜ (labelled in development)
+- ✅ HUD: broadcast scoreboard (clock, added-time board, team chips, phase strip), referee / event feed
+  (fouls, cards, offside, advantage, corners, throw-ins, woodwork), substitution card (▲ on / ▼ off),
+  player card (number, name, stamina bar), segmented kick-power meter labelled with the kick type,
+  radar with colour-blind markers, big GOAL / PENALTY announcements, controller rumble
+- ✅ Half-time / full-time report: score with scorers, SUMMARY (man of the match), STATS (possession,
+  shots, on target, xG, passes, pass accuracy, tackles, fouls, cards, corners, offsides), PLAYER RATINGS
+  (both squads, minutes, goals / assists / cards, MOTM), KEY MOMENTS timeline; video highlights ⬜ (labelled)
+- ✅ Expected goals (approximate logistic model, documented in TECHNICAL_ARCHITECTURE §6c) and player
+  ratings (documented formula) from `MatchStats`
+- ✅ Settings, 7 tabs: display & graphics (display mode, window size, V-Sync, frame cap, quality,
+  FSR render scale, player models), audio (master / effects / crowd / menu), camera, gameplay, controls
+  (remapping), gamepad (button glyph style, stick dead zone, vibration), accessibility (text size,
+  colour-blind markers, reduce motion, camera shake)
+- ✅ Pause menu restyled (score / clock context line, substitutions, settings, controls)
 - ⬜ Replays, commentary
 
 ## Stadiums & atmosphere (Phase 4)
@@ -123,7 +150,8 @@ Legend: ✅ complete & verified by automated tests/soaks/screenshots · 🟡 par
 
 ## Modes
 - ✅ Exhibition match (play or watch), Training Ground, Shooting Challenge, 1v1 Attack
-- ⬜ Set-piece training, season/career, league / cup / tournament modes (database already holds the competitions)
+- ✅ Tournament (league format) — see above
+- ⬜ Set-piece training, career mode, knock-out cups
 
 ## Next actions
 0. Look at the stadiums in person (all 6 styles × 3 times × 4 weathers) and say which look wrong.

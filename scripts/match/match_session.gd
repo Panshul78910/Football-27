@@ -19,6 +19,9 @@ var human: FootballPlayer = null
 var human_team := 0
 var config := {}
 var subs: Substitutions
+var stats: MatchStats
+## Tournament fixture index this match decides (-1 = exhibition).
+var fixture := -1
 
 var _human_ctl: HumanController = null
 var _overlay: CanvasLayer = null
@@ -40,9 +43,16 @@ func _ready() -> void:
 	var away_i: int = config.get("away", 1)
 	if away_i == home_i:
 		away_i = (home_i + 1) % ClubLibrary.count()
-	var home := ClubLibrary.make(home_i)
-	var away := ClubLibrary.make(away_i)
+	# Pre-match line-up edits arrive as a working copy of the database.
+	var mdb: FootballDB = router.match_db if router != null and router.match_db != null else FootballDB.shared()
+	var home := ClubLibrary.make(home_i, mdb)
+	var away := ClubLibrary.make(away_i, mdb)
+	ClubLibrary.wear(home, str(config.get("home_kit", "home")))
+	ClubLibrary.wear(away, str(config.get("away_kit", "home")))
 	ClubLibrary.resolve_clash(home, away)
+	fixture = int(config.get("tournament_fixture", -1))
+	if router == null or router.tournament == null:
+		fixture = -1
 	teams = [home, away]
 	human_team = -1 if DebugCapture.bot else int(config.get("human_team", 0))
 	var five := str(config.get("format", "11v11")) == "5v5"
@@ -98,6 +108,7 @@ func _ready() -> void:
 	if human_team >= 0:
 		subs.ai_teams[human_team] = false
 	subs.substituted.connect(_on_substitution)
+	stats = MatchStats.new(ctx, rules, teams)
 
 	camera = CameraRig.new()
 	camera.name = "Camera"
@@ -115,11 +126,13 @@ func _ready() -> void:
 	if DebugCapture.args.has("ai-debug"):
 		dbg.set_mode(clampi(int(str(DebugCapture.args["ai-debug"])), 0, 2) if str(DebugCapture.args["ai-debug"]).is_valid_int() else 1)
 	hud.minimap.ctx = ctx
-	hud.minimap.team_colors = [home.primary_color.lightened(0.15), away.primary_color.lightened(0.15)]
+	hud.minimap.team_colors = [UITheme.team_tint(home.primary_color), UITheme.team_tint(away.primary_color)]
 	hud.setup_match(home.short_name, away.short_name, home.primary_color, away.primary_color)
 
 	pause_menu = PauseMenu.new()
 	pause_menu.restart_label = "RESTART MATCH"
+	pause_menu.context = func() -> String:
+		return "%s  %d - %d  %s   ·   %s" % [home.short_name, rules.score[0], rules.score[1], away.short_name, rules.clock_text()]
 	pause_menu.restart_requested.connect(func() -> void: SceneRouter.goto_match(config))
 	if human_team >= 0 and not five:
 		pause_menu.subs = subs
@@ -263,7 +276,9 @@ func _process(_dt: float) -> void:
 			phase_text = "FULL-TIME"
 		MatchRules.Phase.GOAL:
 			phase_text = "GOAL"
-	hud.set_score(rules.score[0], rules.score[1], rules.clock_text(), phase_text)
+	var base := MatchRules.HALF_GAME_SECONDS * rules.half
+	var board := int(rules.stoppage[rules.half - 1] / 60.0) if rules.game_time >= base - 60.0 and rules.game_time <= base else 0
+	hud.set_score(rules.score[0], rules.score[1], rules.clock_text(), phase_text, board)
 	stadium.set_scoreboard(rules.score[0], rules.score[1], rules.clock_text(), phase_text)
 	hud.set_player(human)
 	if human != null:
@@ -294,7 +309,10 @@ func _connect_events() -> void:
 		if ok:
 			AudioBank.play("kick", -8.0, 0.8)
 		if t == human:
-			hud.toast("TACKLE WON" if ok else "MISSED", UITheme.ACCENT if ok else UITheme.DANGER))
+			hud.toast("TACKLE WON" if ok else "MISSED", UITheme.ACCENT if ok else UITheme.DANGER)
+			GameSettings.rumble(0.3, 0.5, 0.18)
+		elif _v == human and ok:
+			GameSettings.rumble(0.5, 0.2, 0.2))
 	ev.header.connect(func(_p: Node3D) -> void: AudioBank.play("bounce", -4.0, 1.2))
 	rules.goal_scored.connect(_on_goal)
 	ctx.events.kicked.connect(func(pl: Node3D, kind: int, _power: float) -> void:
@@ -312,7 +330,7 @@ func _connect_events() -> void:
 	rules.foul_called.connect(_on_foul)
 	rules.offside_called.connect(_on_offside)
 	rules.player_sent_off.connect(_on_sent_off)
-	rules.advantage_played.connect(func(_t: int) -> void: hud.toast("ADVANTAGE", UITheme.ACCENT2))
+	rules.advantage_played.connect(func(t: int) -> void: hud.event("ADVANTAGE", teams[t].short_name, UITheme.ACCENT2))
 	rules.restart_ready.connect(func(cut: bool) -> void:
 		if cut:
 			hud.cut_flash())
@@ -348,8 +366,9 @@ func _on_contact(flags: int, speed: float) -> void:
 	if flags & BallPhysics.HIT_POST:
 		AudioBank.play("post", -2.0)
 		AudioBank.play("groan", -4.0)
-		hud.toast("OFF THE WOODWORK!", UITheme.ACCENT2)
+		hud.event("WOODWORK", "Off the post!", UITheme.WARN)
 		camera.add_shake(0.4)
+		GameSettings.rumble(0.4, 0.4, 0.25)
 		DebugCapture.log_event("woodwork")
 	elif flags & BallPhysics.HIT_NET and rules.phase != MatchRules.Phase.GOAL:
 		AudioBank.play("net", -10.0)
@@ -368,6 +387,8 @@ func _on_goal(team: int, scorer: Node3D, own_goal: bool) -> void:
 	AudioBank.play("cheer", -2.0)
 	stadium.crowd_event("goal", team)
 	camera.add_shake(1.0)
+	if human_team >= 0:
+		GameSettings.rumble(0.6, 0.9 if team == human_team else 0.2, 0.6 if team == human_team else 0.3)
 	DebugCapture.log_event("GOAL team %d by %s own_goal=%s at %s -> %d-%d" % [team, who, own_goal, rules.clock_text(), rules.score[0], rules.score[1]])
 	# body language: scorers celebrate, the other side drops heads
 	for q: FootballPlayer in ctx.players:
@@ -385,7 +406,7 @@ func _on_restart(kind: int, team: int, spot: Vector3) -> void:
 		AudioBank.play("whistle", -6.0)
 	var label: String = MatchRules.RESTART_NAMES[kind]
 	if kind in [MatchRules.Restart.THROW_IN, MatchRules.Restart.CORNER, MatchRules.Restart.GOAL_KICK]:
-		hud.toast("%s · %s" % [label, teams[team].short_name], UITheme.TEXT)
+		hud.event(label.to_upper(), teams[team].short_name, UITheme.TEXT)
 	DebugCapture.log_event("restart %s team %d at (%.1f, %.1f)" % [label, team, spot.x, spot.z])
 	# a shot that went out for a goal kick: the shooter reacts to the miss
 	if kind == MatchRules.Restart.GOAL_KICK and _last_shooter != null and ctx.time - _last_shot_time < 5.0 \
@@ -403,20 +424,19 @@ func _on_foul(offender: Node3D, victim: Node3D, card: int, restart_kind: int) ->
 	var o := offender as FootballPlayer
 	stadium.crowd_event("foul", -1)
 	AudioBank.play("whistle", -3.0)
-	var txt := "FOUL BY %s" % o.display_name.to_upper()
 	if restart_kind == MatchRules.Restart.PENALTY:
 		hud.announce("PENALTY!", teams[(victim as FootballPlayer).team_id].team_name.to_upper(), UITheme.DANGER, 1.6)
+	hud.event("FOUL", "%s (%s)" % [o.display_name, teams[o.team_id].short_name], UITheme.TEXT)
 	if card == 1:
-		txt += "  ·  YELLOW CARD"
+		hud.event("YELLOW CARD", o.display_name, Color(1.0, 0.85, 0.1))
 	elif card == 2:
-		txt += "  ·  RED CARD"
-	hud.toast(txt, UITheme.DANGER if card == 2 else (Color(1.0, 0.85, 0.1) if card == 1 else UITheme.TEXT))
+		hud.event("RED CARD", o.display_name, UITheme.DANGER)
 	DebugCapture.log_event("foul by %s (team %d) card=%d restart=%s" % [o.display_name, o.team_id, card, MatchRules.RESTART_NAMES[restart_kind]])
 
 
 func _on_offside(p: Node3D) -> void:
 	AudioBank.play("whistle", -4.0)
-	hud.toast("OFFSIDE · %s" % (p as FootballPlayer).display_name.to_upper(), UITheme.ACCENT2)
+	hud.event("OFFSIDE", (p as FootballPlayer).display_name, UITheme.ACCENT2)
 	DebugCapture.log_event("offside %s (team %d)" % [(p as FootballPlayer).display_name, (p as FootballPlayer).team_id])
 
 
@@ -447,8 +467,9 @@ func _on_substitution(p: FootballPlayer, off_name: String, on_name: String, team
 	if p.model != null:
 		p.model.set_controlled(p == human)
 	AudioBank.play("whistle", -10.0)
-	hud.announce("SUBSTITUTION", "%s   off  %s   ·   on  %s" % [teams[team].short_name, off_name, on_name], teams[team].primary_color.lightened(0.3), 3.0)
-	DebugCapture.log_event("substitution team %d: %s off, %s on (minute %d)" % [team, off_name, on_name, rules.minute()])
+	hud.substitution(teams[team].short_name, UITheme.team_tint(teams[team].primary_color), off_name, on_name)
+	stats.on_substitution(p)
+	DebugCapture.log_event("substitution team %d: %s off (stamina %.2f), %s on (minute %d)" % [team, off_name, float(subs.history[-1][4]), on_name, rules.minute()])
 
 
 func _on_half_time() -> void:
@@ -470,6 +491,7 @@ func _continue_second_half() -> void:
 	if _overlay != null:
 		_overlay.queue_free()
 		_overlay = null
+	hud.visible = not DebugCapture.args.has("no-hud")
 	rules.start_second_half()
 	camera.attack_side = ctx.attack_side(maxi(human_team, 0))
 	AudioBank.play("whistle", -3.0)
@@ -490,68 +512,33 @@ func _show_overlay(title: String, final: bool) -> void:
 	_overlay = CanvasLayer.new()
 	_overlay.layer = 40
 	add_child(_overlay)
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.theme = UITheme.get_theme()
-	_overlay.add_child(root)
-	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.08, 0.62)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(dim)
-	var cc := CenterContainer.new()
-	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(cc)
-	var panel := PanelContainer.new()
-	cc.add_child(panel)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	panel.add_child(v)
-	var t := UITheme.label(title, 60, UITheme.ACCENT, 900)
-	t.add_theme_font_override("font", UITheme.display_font())
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t)
-	var sc := UITheme.label("%s   %d - %d   %s" % [teams[0].team_name, rules.score[0], rules.score[1], teams[1].team_name], 32, UITheme.TEXT, 800)
-	sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(sc)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 40)
-	v.add_child(grid)
-	var rows := [["Possession", "%d%%" % rules.possession_percent(0), "%d%%" % rules.possession_percent(1)]]
-	for key in [["Shots", "shots"], ["On target", "on_target"], ["Passes completed", "passes_completed"], ["Passes", "passes"],
-			["Tackles won", "tackles_won"], ["Fouls", "fouls"], ["Yellow cards", "yellow"], ["Red cards", "red"], ["Corners", "corners"], ["Offsides", "offsides"]]:
-		rows.append([key[0], str(rules.stats[0][key[1]]), str(rules.stats[1][key[1]])])
-	for r in rows:
-		var a := UITheme.label(r[1], 22, UITheme.TEXT, 700)
-		a.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		a.custom_minimum_size = Vector2(120, 0)
-		grid.add_child(a)
-		var m := UITheme.label(r[0], 20, UITheme.TEXT_DIM, 600)
-		m.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		m.custom_minimum_size = Vector2(240, 0)
-		grid.add_child(m)
-		var b := UITheme.label(r[2], 22, UITheme.TEXT, 700)
-		b.custom_minimum_size = Vector2(120, 0)
-		grid.add_child(b)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 12)
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(h)
-	var first: Button
-	if final:
-		first = _overlay_button(h, "PLAY AGAIN", func() -> void: SceneRouter.goto_match(config))
+	hud.visible = false
+	var scr := PostMatchScreen.new()
+	scr.title = title
+	scr.final = final
+	scr.teams = teams
+	scr.rules = rules
+	scr.stats = stats
+	var router := get_node_or_null("/root/SceneRouter")
+	if fixture >= 0:
+		scr.caption_text = "%s · Round %d" % [router.tournament.name, int(router.tournament.fixtures[fixture]["round"])]
 	else:
-		first = _overlay_button(h, "SECOND HALF", _continue_second_half)
-	_overlay_button(h, "MAIN MENU", func() -> void: SceneRouter.goto_menu())
-	first.grab_focus()
+		scr.caption_text = "Exhibition match"
+	if not final:
+		scr.actions = [["SECOND HALF", _continue_second_half, true], ["MAIN MENU", func() -> void: SceneRouter.goto_menu()]]
+	elif fixture >= 0:
+		scr.actions = [["CONTINUE", _finish_fixture, true]]
+	else:
+		scr.actions = [["PLAY AGAIN", func() -> void: SceneRouter.goto_match(config), true], ["MAIN MENU", func() -> void: SceneRouter.goto_menu()]]
+	_overlay.add_child(scr)
 
 
-func _overlay_button(parent: Control, text: String, cb: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(260, 58)
-	b.pressed.connect(func() -> void:
-		AudioBank.play("ui_click", -4.0)
-		cb.call())
-	parent.add_child(b)
-	return b
+## Tournament match over: record the result, play the round's other
+## fixtures, save (never in automated runs) and return to the table.
+func _finish_fixture() -> void:
+	var t: Tournament = SceneRouter.tournament
+	t.record(fixture, rules.score[0], rules.score[1], false)
+	t.sim_other_fixtures(FootballDB.shared(), int(t.fixtures[fixture]["round"]))
+	if not DebugCapture.bot:
+		t.save()
+	SceneRouter.goto_menu("tournament")

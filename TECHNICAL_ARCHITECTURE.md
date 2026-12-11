@@ -135,6 +135,33 @@ Two levels, both writing only intents (move / sprint / kick / tackle requests):
 - **Cost:** ≈ 0.85–1.2 ms per 120 Hz tick for the whole 11v11 simulation headless (measured by
   `tests/ai_sim.gd`).
 
+## 6c. Match statistics, xG and ratings (`scripts/match/match_stats.gd`)
+`MatchStats` listens to `SimContext.events` and `MatchRules` signals (connected after the rules, so
+play has begun when it counts) and keeps per-player passes / completed, shots / on target, goals,
+assists (last completed pass by a team-mate within 20 s), tackles, interceptions, saves, fouls, cards,
+minutes, plus a key-moments list (goals, big chances ≥ 0.3 xG missed, big saves, woodwork, penalties,
+cards, subs).
+- **xG** (approximate, not fitted to real data): `logit = −1.2 + 1.6·θ − 0.11·d`, θ = angle subtended
+  by the goal mouth (rad), d = distance to the goal centre (m); ×0.75 if a defender is within 1.5 m of
+  the ball, ×0.9 for chips; penalties 0.76. 6 m central ≈ 0.47, spot ≈ 0.20, 20 m ≈ 0.06.
+- **Rating** (3.0–10.0): 6.0 + 1.0·goals + 0.7·assists + 0.3·(on target − goals) − 0.05·off target
+  + 2·(pass completion − 0.75) (≥ 5 passes) + 0.02 per completed pass (max 0.6) + 0.3·tackles
+  + 0.25·interceptions − 0.3·fouls − 0.6·yellow − 2·red − 1·own goals; keepers + 0.45·saves − 0.35·conceded,
+  defenders − 0.15·conceded; ±0.3 for win / loss; under 10 minutes = unrated. MOTM = highest rating.
+- **Tournament quick results** (`Tournament.quick_sim`): λ = 1.3·exp((R_self − R_other)/14)·(1.1 home | 0.9 away),
+  R = starting-XI average overall, goals ~ Poisson(λ) capped at 7, seeded per fixture.
+
+## 6d. UI layer (`scripts/ui/`)
+`UITheme` holds the palette, fonts and widget factories; screens are code-built Controls.
+Main menu (`main_menu.gd`) hosts full-screen overlays (`PreMatchScreen`, `TournamentScreen`,
+`SettingsPanel`, `SquadScreen`) and handles Esc via each overlay's `back()`. `SceneRouter` shows the
+loading card, holds `match_db` (the pre-match working copy of the database), `tournament` and
+`menu_open` (overlay to reopen on return). `MatchSession` builds teams from `match_db`, applies the
+chosen kits (`ClubLibrary.wear`) before clash resolution, and shows `PostMatchScreen`; tournament
+fixtures end with CONTINUE (record, simulate the round, save unless bot, back to the table).
+Pitfalls: in `_ready` use `set_anchors_and_offsets_preset` (plain `set_anchors_preset` keeps the
+current 0×0 rect); `UITheme.reveal` only fades container children and stretched controls.
+
 ## 7. Testing infrastructure
 - `tests/run_tests.gd` (SceneTree script) + `TestBase`; tests must end with `done()` so runtime
   errors cannot masquerade as passes. `tools/run_tests.ps1` additionally fails on any

@@ -1,6 +1,7 @@
 class_name PauseMenu
 extends CanvasLayer
-## Pauses the tree; Resume / Restart drill / Settings / Main menu.
+## Pauses the tree: Resume / Restart / Substitutions / Settings / Controls /
+## Main menu. Optional `context` line (score / drill) shown under the title.
 
 signal restart_requested
 
@@ -8,13 +9,17 @@ var restart_label := "RESTART DRILL"
 ## Set before adding to the tree to offer substitutions (matches only).
 var subs: Substitutions = null
 var subs_team := 0
+## Callable returning a one-line context string (e.g. "MER 1 - 0 HAR · 63'").
+var context: Callable
 var _subs_panel: SubsPanel = null
 
 var _root: Control
-var _menu: VBoxContainer
+var _menu: Control
+var _menu_list: VBoxContainer
+var _context: Label
 var _settings: SettingsPanel
-var _bindings: KeyBindingsPanel
 var _resume: Button
+var _center: CenterContainer
 
 
 func _ready() -> void:
@@ -25,19 +30,35 @@ func _ready() -> void:
 	_root.theme = UITheme.get_theme()
 	add_child(_root)
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.08, 0.72)
+	dim.color = Color(UITheme.BG, 0.7)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(dim)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(center)
-	_menu = VBoxContainer.new()
-	_menu.add_theme_constant_override("separation", 12)
-	center.add_child(_menu)
-	var t := UITheme.label("PAUSED", 64, UITheme.ACCENT, 900)
-	t.add_theme_font_override("font", UITheme.display_font())
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_menu.add_child(t)
+	# Left column, broadcast style.
+	_menu = PanelContainer.new()
+	var ps := UITheme.box(Color(UITheme.BG, 0.92), 0)
+	ps.content_margin_left = 96
+	ps.content_margin_right = 64
+	ps.content_margin_top = 120
+	ps.border_width_right = 1
+	ps.border_color = UITheme.LINE
+	_menu.add_theme_stylebox_override("panel", ps)
+	_menu.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	_menu.offset_right = 640
+	_root.add_child(_menu)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	_menu.add_child(v)
+	v.add_child(UITheme.caption("Match paused" if subs != null else "Paused", 18, UITheme.ACCENT))
+	v.add_child(UITheme.display("PAUSED", 88, UITheme.TEXT, 700))
+	_context = UITheme.display("", 30, UITheme.TEXT_DIM, 600)
+	v.add_child(_context)
+	v.add_child(UITheme.accent_bar(72, 4))
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 24)
+	v.add_child(sp)
+	_menu_list = VBoxContainer.new()
+	_menu_list.add_theme_constant_override("separation", 8)
+	v.add_child(_menu_list)
 	_resume = _button("RESUME", close)
 	_button(restart_label, func() -> void:
 		close()
@@ -46,24 +67,27 @@ func _ready() -> void:
 		_button("SUBSTITUTIONS", open_subs)
 	_button("SETTINGS", _open_settings)
 	_button("CONTROLS", func() -> void:
-		_menu.visible = false
-		_bindings.visible = true
-		_bindings.focus_first())
+		_open_settings()
+		_settings.open_tab("controls"))
 	_button("MAIN MENU", func() -> void: SceneRouter.goto_menu())
+	var grow := Control.new()
+	grow.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(grow)
+	v.add_child(UITheme.hint_bar([["ENTER", "Select"], ["ESC", "Resume"]]))
+	var pad := Control.new()
+	pad.custom_minimum_size = Vector2(0, 40)
+	v.add_child(pad)
 	_settings = SettingsPanel.new()
 	_settings.visible = false
 	_settings.closed.connect(func() -> void:
 		_settings.visible = false
 		_menu.visible = true
 		_resume.grab_focus())
-	center.add_child(_settings)
-	_bindings = KeyBindingsPanel.new()
-	_bindings.visible = false
-	_bindings.closed.connect(func() -> void:
-		_bindings.visible = false
-		_menu.visible = true
-		_resume.grab_focus())
-	center.add_child(_bindings)
+	_root.add_child(_settings)
+	_center = CenterContainer.new()
+	_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_center)
 	if subs != null:
 		_subs_panel = SubsPanel.new()
 		_subs_panel.subs = subs
@@ -73,19 +97,21 @@ func _ready() -> void:
 			_subs_panel.visible = false
 			_menu.visible = true
 			_resume.grab_focus())
-		center.add_child(_subs_panel)
+		_center.add_child(_subs_panel)
 	visible = false
 
 
 func _button(text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(380, 60)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(440, 62)
+	b.add_theme_font_size_override("font_size", 30)
 	b.pressed.connect(func() -> void:
-		AudioBank.play("ui_click", -6.0)
+		UITheme._click()
 		cb.call())
-	b.mouse_entered.connect(func() -> void: AudioBank.play("ui_hover", -14.0))
-	_menu.add_child(b)
+	b.mouse_entered.connect(func() -> void: UITheme._hover())
+	_menu_list.add_child(b)
 	return b
 
 
@@ -108,11 +134,12 @@ func open() -> void:
 	visible = true
 	_menu.visible = true
 	_settings.visible = false
-	_bindings.visible = false
 	if _subs_panel != null:
 		_subs_panel.visible = false
+	_context.text = context.call() if context.is_valid() else ""
 	get_tree().paused = true
 	_resume.grab_focus()
+	UITheme.reveal(_menu_list, Vector2(-24, 0), 0.2)
 
 
 func close() -> void:
@@ -122,11 +149,9 @@ func close() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("pause"):
-		if _bindings.visible:
-			if not _bindings.is_listening():
-				_bindings.closed.emit()
-		elif _settings.visible:
-			_settings.closed.emit()
+		if _settings.visible:
+			if not _settings.is_listening():
+				_settings.back()
 		elif _subs_panel != null and _subs_panel.visible:
 			_subs_panel.closed.emit()
 		else:

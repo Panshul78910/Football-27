@@ -59,6 +59,7 @@ data must name its source, licence, season and retrieval date (enforced; see DAT
 | Item | Notes |
 |---|---|
 | Bahnschrift / Segoe UI / Consolas fonts | Loaded through `SystemFont` from Windows; not bundled. Fallbacks exist. |
+| UI graphics (crests, kit swatches, selectors, meters, gradients, loading streaks) | Procedural, drawn in code (`scripts/ui/`); original to this project. No icon packs or images used. |
 
 ## Candidate free assets for later phases (NOT yet included — verify licence before import)
 | Candidate | Use | Licence to verify |

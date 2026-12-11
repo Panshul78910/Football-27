@@ -50,6 +50,12 @@ Character rebuild (Blender 5.3 + MPFB, ~40 s), then `--import`:
 (textures: `python tools/blender/prepare_textures.py assets/characters/textures`). Shape-key sanity: `tools/blender/check_keys.py`.
 AI match diagnostic: `.\tools\run_godot.ps1 -Timeout 400 -- --headless -s res://tests/diag_match.gd -- --seconds=180 --seed=11`.
 Football database (see DATABASE.md): `.\tools\db_tool.ps1 validate|export --out=DIR [--format=csv|json]|import --in=DIR [--target=user|base]|revert|generate`.
+UI captures: `--menu-panel=kickoff|tournament|training|team|settings|squads|controls|bindings`,
+`--prematch-step=1..4`, `--postmatch-tab=0..3` (with a short bot match, e.g. `--half-seconds=8`),
+`--tournament-demo=ROUNDS` (bot only, never saved), `--window=WxH` for other resolutions (Godot's
+`--resolution` is overridden by the project window size). Compile check of every script:
+`.\tools\run_godot.ps1 -Timeout 120 -- --headless -s res://tests/compile_all.gd`.
+In `_ready` of a full-screen Control use `set_anchors_and_offsets_preset`, not `set_anchors_preset`.
 Tests, ai_sim and diag_match set `FootballDB.use_user_override = false` (shipped data only). Match capture of the
 substitutions panel: `--open-subs=SECONDS`. Menu capture of the squad screen: `--menu-panel=squads`.
 AI metrics (seeded, per 90 sim minutes): `.\tools\run_godot.ps1 -Timeout 1300 -- --headless -s res://tests/ai_sim.gd -- --seeds=1+2+3 --seconds=600`

@@ -207,6 +207,42 @@ func team_rating(team_id: String) -> int:
 	return int(round(float(s) / ids.size()))
 
 
+## Line ratings of the starting XI in its formation: {att, mid, def, gk, ovr}
+## (average role-fit of the players in each line).
+func team_lines(team_id: String) -> Dictionary:
+	var f := Formation.create(str(team(team_id).get("formation", "4-3-3")))
+	var sums := {"att": [0, 0], "mid": [0, 0], "def": [0, 0], "gk": [0, 0]}
+	var xi := squad_part(team_id, "starting")
+	for i in xi.size():
+		var r := player(str(xi[i]))
+		if r == null:
+			continue
+		var role := f.role(i)
+		var g := PlayerRecord.position_group(role)
+		var line := "gk" if g == "GK" else ("def" if g in ["CB", "FB"] else ("att" if g in ["ST", "W"] else "mid"))
+		sums[line][0] += fit(r, role)
+		sums[line][1] += 1
+	var out := {"ovr": team_rating(team_id)}
+	for k in sums:
+		out[k] = int(round(float(sums[k][0]) / maxi(sums[k][1], 1)))
+	return out
+
+
+## Highest-rated player of the starting XI.
+func star_player(team_id: String) -> PlayerRecord:
+	var best: PlayerRecord = null
+	for id in squad_part(team_id, "starting"):
+		var r := player(str(id))
+		if r == null:
+			continue
+		# Outfield players first; a keeper only if the XI has nobody else.
+		var better := best == null or (best.is_keeper() and not r.is_keeper()) \
+			or (r.is_keeper() == best.is_keeper() and r.overall > best.overall)
+		if better:
+			best = r
+	return best
+
+
 ## Players whose `club_id` is not set to any club (free agents).
 func free_agents() -> Array:
 	var out: Array = []

@@ -19,7 +19,7 @@ var replaced := {}                    # player id -> true (cannot come back)
 var came_on := {}                     # player id -> true (substitutes on the pitch)
 var pending: Array = []               # {team, out: FootballPlayer, rec: PlayerRecord}
 var ai_teams := [true, true]          # computer manager makes changes for these teams
-var history: Array = []               # [minute, team, off, on]
+var history: Array = []               # [minute, team, off, on, off_stamina]
 var _ai_last_minute := [-99, -99]
 
 
@@ -84,6 +84,7 @@ func update(_dt: float) -> void:
 func apply(team: int, p: FootballPlayer, rec: PlayerRecord) -> void:
 	var td: TeamData = teams[team]
 	var off_name := p.display_name
+	var off_stamina := p.stamina
 	if p.player_id != "":
 		replaced[p.player_id] = true
 	came_on[rec.id] = true
@@ -93,7 +94,7 @@ func apply(team: int, p: FootballPlayer, rec: PlayerRecord) -> void:
 	p.yellow_cards = 0
 	bench[team].erase(rec)
 	used[team] += 1
-	history.append([rules.minute(), team, off_name, rec.display_name()])
+	history.append([rules.minute(), team, off_name, rec.display_name(), off_stamina])
 	substituted.emit(p, off_name, rec.display_name(), team)
 
 

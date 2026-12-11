@@ -48,6 +48,9 @@ func toggle_mode() -> void:
 
 
 func add_shake(amount: float) -> void:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs != null and (not gs.camera_shake or gs.reduce_motion):
+		return
 	shake = maxf(shake, amount)
 
 

@@ -22,8 +22,19 @@ static func club_name(i: int) -> String:
 	return str(FootballDB.shared().team(team_id(i)).get("name", "?"))
 
 
-static func make(i: int) -> TeamData:
-	return FootballDB.shared().team_data(team_id(i))
+## `db` = an edited working copy (pre-match line-up changes); default the shared database.
+static func make(i: int, db: FootballDB = null) -> TeamData:
+	return (db if db != null else FootballDB.shared()).team_data(team_id(i))
+
+
+## Puts a team in its chosen kit ("home" or "away") before clash resolution.
+static func wear(td: TeamData, kind: String) -> void:
+	if kind != "away":
+		return
+	td.wear_away = true
+	td.primary_color = td.away_primary
+	td.socks_color = td.away_primary
+	td.shorts_color = td.away_shorts
 
 
 ## Away side switches to its change kit when the colours would clash.
